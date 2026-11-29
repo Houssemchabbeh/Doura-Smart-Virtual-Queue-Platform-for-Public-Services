@@ -71,8 +71,41 @@ créé), une seule zone de disponibilité. Détail technique de l'API et du mod�
 
 ## Démonstration (interfaces web)
 
-Ouvrir l'URL **Site** affichée par le déploiement. Comptes de démonstration (fictifs) :
-`agent.tunis@doura.test` (agent, agence AG-TUN-03) et `manager.tunis@doura.test` (responsable).
+Ouvrir l'URL **Site** affichée par le déploiement. Une seule page de connexion sert tous les rôles : après
+connexion, chacun est redirigé vers son espace.
+
+### Comptes et connexion
+
+| Rôle | Compte | Comment se connecter |
+|---|---|---|
+| **Citoyen** | Votre **vraie adresse e-mail** | *Créer un compte citoyen* (lien sur la page de connexion), voir ci-dessous |
+| **Agent de guichet** | `agent.tunis@doura.test` (agence AG-TUN-03) · `agent.ariana@doura.test` (AG-ARI-01) | Page de connexion, mot de passe `Doura#Demo2026` |
+| **Responsable d'agence** | `manager.tunis@doura.test` (agence AG-TUN-03) | Page de connexion, mot de passe `Doura#Demo2026` |
+
+**Citoyen : compte réel avec notifications e-mail**
+
+1. *Créer un compte citoyen* : saisir une adresse e-mail réelle et un mot de passe (8 caractères minimum, avec
+   majuscule, minuscule, chiffre et symbole).
+2. Saisir le **code à 6 chiffres** reçu par e-mail (expéditeur `no-reply@verificationemail.com`).
+3. Ouvrir l'e-mail **« AWS Notification - Subscription Confirmation »** et cliquer sur *Confirm subscription*
+   (une seule fois). Sans cette étape, le compte fonctionne mais aucune notification n'est envoyée.
+4. Le compte est automatiquement placé dans le rôle citoyen : il reçoit ensuite un e-mail à l'appel de son ticket,
+   au service, en cas d'absence et à l'annulation, uniquement pour **ses** tickets.
+
+Astuces : une adresse = un compte (avec Gmail, `nom+test1@gmail.com` crée un second compte dans la même boîte) ;
+vérifier les courriers indésirables ; ne pas cliquer sur *Unsubscribe* dans les notifications.
+
+**Agent et responsable : comptes de démonstration**
+
+- Créés automatiquement au déploiement (`infra/cognito.py`), avec des adresses fictives : ils ne reçoivent pas
+  d'e-mail et l'inscription libre ne permet pas de créer ces rôles.
+- Mot de passe commun : **`Doura#Demo2026`** (comptes fictifs de démonstration uniquement). Il peut être changé
+  au déploiement avec la variable `DOURA_TEST_PASSWORD`.
+- L'agence est liée au compte : un agent ne voit et n'appelle que les tickets de son agence.
+- Pour jouer citoyen et agent en même temps, ouvrir l'espace agent dans une **fenêtre privée** (ou un autre
+  navigateur) : chaque onglet garde sa propre session.
+
+### Scénario
 
 | # | Qui | Action | Résultat attendu |
 |---|---|---|---|
