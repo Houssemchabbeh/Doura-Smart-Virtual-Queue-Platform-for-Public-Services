@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doura · Espace agent</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <!-- Espace agent de guichet : appeler le suivant, clôturer (servi / absent) - Responsable : Houssem -->
+  <header id="app-header" class="app-header"></header>
+
+  <main class="app-main">
+    <p id="agency-line" class="muted">Chargement de l'agence…</p>
+    <div class="grid-2">
+      <div class="stack">
+        <section class="card">
+          <label for="counter" style="margin-top:0">Mon guichet</label>
+          <select id="counter"></select>
+          <p id="counter-services" class="hint"></p>
+
+          <div id="current" class="current-call empty">
+            <div class="label muted">Ticket en cours</div>
+            <div class="num" id="current-number">—</div>
+            <div class="svc" id="current-service">Aucun ticket appelé.</div>
+          </div>
+
+          <button class="btn big" type="button" id="call-btn">Appeler le suivant</button>
+          <div class="form-actions" id="close-actions" hidden>
+            <button class="btn" type="button" id="served-btn" style="flex:1">✓ Servi</button>
+            <button class="btn danger" type="button" id="noshow-btn" style="flex:1">Absent</button>
+          </div>
+          <p id="msg" class="flash-msg" hidden></p>
+        </section>
+
+        <section class="card">
+          <h2>Mes tickets traités aujourd'hui</h2>
+          <table class="data">
+            <thead><tr><th>Ticket</th><th>Service</th><th>Appelé</th><th>Résultat</th></tr></thead>
+            <tbody id="history"></tbody>
+          </table>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card">
+          <h2>File d'attente de l'agence</h2>
+          <ul class="queue-list" id="queue"></ul>
+          <p id="queue-status" class="status muted"></p>
+        </section>
+
+        <section class="card">
+          <h2>Derniers appels (écran public)</h2>
+          <table class="data">
+            <thead><tr><th>Ticket</th><th>Guichet</th><th>Heure</th><th>Statut</th></tr></thead>
+            <tbody id="called"></tbody>
+          </table>
+          <p class="hint"><a id="display-link" href="../display/" target="_blank" rel="noopener">Ouvrir l'écran de la salle d'attente ↗</a></p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/auth.js"></script>
+  <script src="agent.js"></script>
+</body>
+</html>
