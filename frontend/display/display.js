@@ -76,6 +76,21 @@
       empty.appendChild(td);
       tbody.appendChild(empty);
     }
+    // Nombre de personnes en attente par service (absent en mode démo hors ligne).
+    var waitingEl = document.getElementById("waiting");
+    waitingEl.textContent = "";
+    (data.waiting || []).forEach(function (w) {
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      var letter = document.createElement("strong");
+      letter.textContent = w.letter;
+      chip.appendChild(letter);
+      chip.appendChild(document.createTextNode(" " + w.waiting));
+      chip.title = w.name || w.service;
+      waitingEl.appendChild(chip);
+    });
+    waitingEl.parentNode.querySelector(".waiting-label").hidden = !(data.waiting && data.waiting.length);
+
     called.slice(1).forEach(function (t) {
       var tr = document.createElement("tr");
       [t.number, SERVICE_NAMES[t.service] || t.service || "", t.counter_id || "—", timeOf(t.called_at)].forEach(function (v) {

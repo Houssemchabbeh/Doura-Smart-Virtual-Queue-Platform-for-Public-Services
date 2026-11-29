@@ -19,6 +19,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 import doura_common as dc
+import doura_notify
 import doura_validation as dv
 
 DYNAMODB = boto3.resource("dynamodb")
@@ -185,6 +186,7 @@ def cancel_ticket(event):
         raise
     _release_lock(ticket)
     dc.log("ticket_cancelled", ticket_id=ticket_id)
+    doura_notify.ticket_status_changed(updated)
     return dc.response(200, _with_position(updated))
 
 
@@ -210,6 +212,7 @@ def close_ticket(event):
         raise
     _release_lock(ticket)
     dc.log("ticket_closed", ticket_id=ticket_id, status=status, by=user.get("sub"))
+    doura_notify.ticket_status_changed(updated)
     return dc.response(200, _with_position(updated))
 
 

@@ -3,6 +3,10 @@
 Responsable : Houssem.
 Sorties : user_pool_id, user_pool_arn, user_pool_client_id.
 Idempotent : le pool et le client sont retrouvés par leur nom ; groupes et utilisateurs ne sont créés que s'ils manquent.
+
+attach_triggers() (après l'étape lambdas) : branche la Lambda signup sur l'événement PostConfirmation du pool
+(inscription libre d'un citoyen -> groupe CITIZEN + abonnement à SES notifications) et met le message du code de
+vérification en français.
 """
 import os
 
@@ -122,3 +126,51 @@ def _ensure_user(cip, pool_id: str, user: dict) -> None:
             raise
     # Idempotent : réaffecter un utilisateur à son groupe ne crée pas de doublon.
     cip.admin_add_user_to_group(UserPoolId=pool_id, Username=email, GroupName=user["group"])
+
+
+# --- Inscription libre des citoyens : déclencheur PostConfirmation ---------------------------------------------
+
+VERIFICATION_TEMPLATE = {
+    "DefaultEmailOption": "CONFIRM_WITH_CODE",
+    "EmailSubject": "Doura - votre code de verification",
+    "EmailMessage": "Bienvenue sur Doura. Votre code de vérification est : {####}. "
+                    "Saisissez-le sur la page d'inscription pour activer votre compte citoyen.",
+}
+# Paramètres que update_user_pool remettrait à leur valeur par défaut s'ils étaient omis : on les recopie.
+_UPDATABLE = ("Policies", "DeletionProtection", "AutoVerifiedAttributes", "UserAttributeUpdateSettings",
+              "MfaConfiguration", "DeviceConfiguration", "EmailConfiguration", "SmsConfiguration",
+              "UserPoolTags", "AdminCreateUserConfig", "UserPoolAddOns", "AccountRecoverySetting")
+
+
+def attach_triggers(ctx: dict) -> dict:
+    common.require(ctx, "user_pool_id", "user_pool_arn", "functions")
+    cip = ctx["session"].client("cognito-idp")
+    lam = ctx["session"].client("lambda")
+    pool_id = ctx["outputs"]["user_pool_id"]
+    function_arn = ctx["outputs"]["functions"]["signup"]["arn"]
+
+    # Autorise Cognito (ce pool uniquement) à invoquer la Lambda : politique de ressource, aucun rôle IAM créé.
+    try:
+        lam.add_permission(FunctionName=function_arn, StatementId="cognito-post-confirmation",
+                           Action="lambda:InvokeFunction", Principal="cognito-idp.amazonaws.com",
+                           SourceArn=ctx["outputs"]["user_pool_arn"])
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ResourceConflictException":
+            raise
+
+    pool = cip.describe_user_pool(UserPoolId=pool_id)["UserPool"]
+    trigger_ok = (pool.get("LambdaConfig") or {}).get("PostConfirmation") == function_arn
+    template_ok = (pool.get("VerificationMessageTemplate") or {}).get("EmailSubject") == VERIFICATION_TEMPLATE["EmailSubject"]
+    if trigger_ok and template_ok:
+        common.log("cognito", "déclencheur PostConfirmation déjà branché")
+        return {}
+
+    update = {k: pool[k] for k in _UPDATABLE if pool.get(k)}
+    if "AdminCreateUserConfig" in update:  # paramètre obsolète refusé s'il est renvoyé avec la nouvelle forme
+        update["AdminCreateUserConfig"] = {k: v for k, v in update["AdminCreateUserConfig"].items()
+                                           if k != "UnusedAccountValidityDays"}
+    update["LambdaConfig"] = {**(pool.get("LambdaConfig") or {}), "PostConfirmation": function_arn}
+    update["VerificationMessageTemplate"] = VERIFICATION_TEMPLATE
+    cip.update_user_pool(UserPoolId=pool_id, **update)
+    common.log("cognito", "déclencheur PostConfirmation -> Lambda signup branché ; e-mail de code en français")
+    return {}

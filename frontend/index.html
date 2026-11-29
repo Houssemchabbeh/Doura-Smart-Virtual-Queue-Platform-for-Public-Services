@@ -12,6 +12,15 @@
     <h1>Doura</h1>
     <p class="muted">File d'attente virtuelle pour les services publics. Données de démonstration fictives.</p>
 
+    <nav class="spaces" aria-label="Espaces">
+      <a class="space" href="citoyen/"><strong>Espace citoyen</strong><span>Prendre un ticket à distance, suivre sa position et l'attente estimée.</span></a>
+      <a class="space" href="agent/"><strong>Espace agent</strong><span>Appeler le citoyen suivant à son guichet, le marquer servi ou absent.</span></a>
+      <a class="space" href="responsable/"><strong>Espace responsable</strong><span>Créer, modifier et supprimer les services de son agence.</span></a>
+      <a class="space" id="display-space" href="display/index.html"><strong>Écran public</strong><span>Tickets appelés dans la salle d'attente, actualisés toutes les 5 s.</span></a>
+    </nav>
+    <p class="hint">Les trois espaces demandent une connexion : <a href="connexion/">se connecter</a>.
+      Nouveau citoyen ? <a href="inscription/">Créer un compte</a> avec votre e-mail.</p>
+
     <section class="card">
       <h2>Écran d'affichage public</h2>
       <p>Tickets appelés en temps réel dans la salle d'attente.</p>
@@ -40,6 +49,7 @@
         return;
       }
       document.getElementById("display-link").href = "display/index.html?agency=" + encodeURIComponent(cfg.defaultAgency);
+      document.getElementById("display-space").href = "display/index.html?agency=" + encodeURIComponent(cfg.defaultAgency);
 
       fetch(cfg.apiUrl + "/agencies")
         .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
@@ -62,6 +72,11 @@
             link.href = "display/index.html?agency=" + encodeURIComponent(a.agency_id);
             link.textContent = "Écran d'affichage";
             block.appendChild(link);
+            block.appendChild(document.createTextNode(" · "));
+            var take = document.createElement("a");
+            take.href = "citoyen/?agency=" + encodeURIComponent(a.agency_id);
+            take.textContent = "Prendre un ticket";
+            block.appendChild(take);
             listEl.appendChild(block);
           });
           statusEl.textContent = "API : " + cfg.apiUrl + " (stage " + cfg.stage + ")";

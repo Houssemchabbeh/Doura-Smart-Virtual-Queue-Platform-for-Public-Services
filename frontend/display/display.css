@@ -60,3 +60,8 @@ main { flex: 1; display: grid; grid-template-columns: 1.2fr 1fr; gap: 3vw; paddi
   .history table { font-size: 4.5vw; }
   .history th { font-size: 3vw; }
 }
+.waiting-label { margin-top: 3vh; }
+.waiting-label[hidden] { display: none; }
+.waiting { display: flex; flex-wrap: wrap; gap: 1vw; margin-top: 1.2vh; }
+.waiting .chip { background: var(--panel); border-radius: 10px; padding: 0.8vh 1.2vw; font-size: 1.8vw; font-variant-numeric: tabular-nums; }
+.waiting .chip strong { color: var(--accent); margin-right: 0.3em; }

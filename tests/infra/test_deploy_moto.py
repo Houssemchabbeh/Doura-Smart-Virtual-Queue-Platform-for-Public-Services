@@ -47,23 +47,25 @@ def test_full_deployment_is_idempotent(learner_lab):
     assert len(ec2.describe_vpcs(Filters=tagged)["Vpcs"]) == 1
     assert len(ec2.describe_subnets(Filters=tagged)["Subnets"]) == 1
     endpoints = ec2.describe_vpc_endpoints(Filters=[{"Name": "vpc-id", "Values": [first["outputs"]["vpc_id"]]}])
-    assert sorted(e["ServiceName"].split(".")[-1] for e in endpoints["VpcEndpoints"]) == ["dynamodb", "s3"]
+    assert sorted(e["ServiceName"].split(".")[-1] for e in endpoints["VpcEndpoints"]) == ["dynamodb", "s3", "sns"]
 
     tables = [t for t in s.client("dynamodb").list_tables()["TableNames"] if t.startswith("doura-demo-")]
     assert sorted(tables) == ["doura-demo-agencies", "doura-demo-control", "doura-demo-tickets"]
 
     lam = s.client("lambda")
     functions = sorted(f["FunctionName"] for f in lam.list_functions()["Functions"])
-    assert functions == ["doura-demo-agencies", "doura-demo-display", "doura-demo-health", "doura-demo-notifier",
-                         "doura-demo-queue", "doura-demo-tickets"]
+    assert functions == ["doura-demo-agencies", "doura-demo-display", "doura-demo-health",
+                         "doura-demo-queue", "doura-demo-signup", "doura-demo-tickets"]
     tickets_env = lam.get_function_configuration(FunctionName="doura-demo-tickets")["Environment"]["Variables"]
     assert len(tickets_env["CIN_SALT"]) == 64
     assert first["outputs"]["cin_salt"] == second["outputs"]["cin_salt"], "le sel CIN ne doit jamais être régénéré"
     assert lam.get_function_configuration(FunctionName="doura-demo-display")["VpcConfig"]["SubnetIds"] == \
         [first["outputs"]["subnet_id"]]
-    assert not lam.get_function_configuration(FunctionName="doura-demo-notifier").get("VpcConfig", {}).get("SubnetIds")
+    assert not lam.get_function_configuration(FunctionName="doura-demo-signup").get("VpcConfig", {}).get("SubnetIds")
+    for fn in ("doura-demo-tickets", "doura-demo-queue"):  # e-mails publiés directement via l'endpoint SNS
+        env = lam.get_function_configuration(FunctionName=fn)["Environment"]["Variables"]
+        assert env["TOPIC_ARN"] == first["outputs"]["ticket_topic_arn"]
     assert lam.get_function_configuration(FunctionName="doura-demo-health")["Role"].endswith(":role/LabRole")
-    assert len(lam.list_event_source_mappings(FunctionName="doura-demo-notifier")["EventSourceMappings"]) == 1
 
     apis = [a for a in s.client("apigateway").get_rest_apis()["items"] if a["name"] == "doura-demo-api"]
     assert len(apis) == 1
@@ -81,6 +83,10 @@ def test_full_deployment_is_idempotent(learner_lab):
     assert len(pools) == 1
     groups = sorted(g["GroupName"] for g in cip.list_groups(UserPoolId=pools[0]["Id"])["Groups"])
     assert groups == ["ADMIN", "AGENT", "CITIZEN", "MANAGER"]
+    pool = cip.describe_user_pool(UserPoolId=pools[0]["Id"])["UserPool"]
+    assert pool["LambdaConfig"]["PostConfirmation"] == first["outputs"]["functions"]["signup"]["arn"]
+    assert pool["AutoVerifiedAttributes"] == ["email"], "la vérification de l'e-mail doit être conservée"
+    assert pool["Policies"]["PasswordPolicy"]["MinimumLength"] == 8
 
     alarms = s.client("cloudwatch").describe_alarms(AlarmNamePrefix="doura-demo-")["MetricAlarms"]
     assert len(alarms) == 6
@@ -101,4 +107,12 @@ def test_only_option_runs_selected_steps(learner_lab):
 
 def test_lambda_zip_is_reproducible():
     import lambdas
-    assert lambdas.build_zip("notifier") == lambdas.build_zip("notifier")
+    assert lambdas.build_zip("tickets") == lambdas.build_zip("tickets")
+
+
+def test_cors_preflight_allows_every_api_method():
+    """Le navigateur envoie un pré-vol OPTIONS avant PUT/PATCH/DELETE : ces méthodes doivent y être autorisées."""
+    import api
+    allowed = api.CORS["Access-Control-Allow-Methods"].strip("'").split(",")
+    for route in api.ROUTES:
+        assert route["method"] in allowed, f"{route['method']} {route['path']} bloqué par CORS dans le navigateur"

@@ -14,6 +14,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 import doura_common as dc
+import doura_notify
 import doura_validation as dv
 
 DYNAMODB = boto3.resource("dynamodb")
@@ -70,6 +71,7 @@ def call_next(event):
                 continue
             raise
         dc.log("ticket_called", ticket_id=called["ticket_id"], counter_id=counter_id, by=user.get("sub"))
+        doura_notify.ticket_status_changed(called)  # e-mail « C'est votre tour » au propriétaire
         return dc.response(200, {k: called[k] for k in PUBLIC_FIELDS if k in called})
 
     raise dc.ApiError(409, "CALL_CONFLICT_RETRY", "Tickets appelés simultanément par d'autres guichets : réessayez.")

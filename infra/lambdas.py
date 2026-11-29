@@ -9,7 +9,11 @@ Sorties : functions = {clé: {"name": ..., "arn": ...}}, cin_salt (sel HMAC du C
 - health, agencies, display, tickets, queue : dans le sous-réseau privé (DynamoDB via endpoint de passerelle).
 - cin_salt : secrets.token_hex(32) au premier déploiement, conservé dans outputs-<stage>.json (ignoré par Git)
   et jamais régénéré (sinon les empreintes de CIN déjà stockées ne correspondraient plus).
-- notifier : hors VPC (lit le Stream et publie sur SNS ; évite un endpoint SNS payant) + déclencheur Stream.
+- Notifications e-mail : publiées directement par tickets et queue (backend/common/doura_notify.py) via
+  l'endpoint SNS du VPC. L'ancienne Lambda notifier (déclenchée par le Stream DynamoDB) est supprimée :
+  Learner Lab interdit dynamodb:DescribeStream à LabRole (SCP), son déclencheur était désactivé.
+- signup : hors VPC, déclencheur Cognito PostConfirmation (groupe CITIZEN + abonnement e-mail filtré) ;
+  le branchement sur le user pool est fait par cognito.attach_triggers, après cette étape.
 """
 import base64
 import hashlib
@@ -23,6 +27,7 @@ import common
 
 BACKEND = common.REPO_ROOT / "backend"
 RUNTIME = "python3.12"
+LEGACY = ("notifier",)  # fonctions des versions précédentes, supprimées au déploiement
 HANDLER = "handler.lambda_handler"
 
 FUNCTIONS = {
@@ -33,17 +38,17 @@ FUNCTIONS = {
                  "env": {"TICKETS_TABLE": "tickets_table", "AGENCIES_TABLE": "agencies_table"}},
     "tickets":  {"vpc": True,  "timeout": 10, "memory": 128,
                  "env": {"TICKETS_TABLE": "tickets_table", "AGENCIES_TABLE": "agencies_table",
-                         "CONTROL_TABLE": "control_table", "CIN_SALT": "cin_salt"}},
+                         "CONTROL_TABLE": "control_table", "CIN_SALT": "cin_salt",
+                         "TOPIC_ARN": "ticket_topic_arn"}},
     "queue":    {"vpc": True,  "timeout": 10, "memory": 128,
-                 "env": {"TICKETS_TABLE": "tickets_table", "AGENCIES_TABLE": "agencies_table"}},
-    "notifier": {"vpc": False, "timeout": 15, "memory": 128, "env": {"TOPIC_ARN": "ticket_topic_arn"},
-                 "stream": "tickets_stream_arn"},
+                 "env": {"TICKETS_TABLE": "tickets_table", "AGENCIES_TABLE": "agencies_table",
+                         "TOPIC_ARN": "ticket_topic_arn"}},
+    "signup":   {"vpc": False, "timeout": 10, "memory": 128, "env": {"TOPIC_ARN": "ticket_topic_arn"}},
 }
 
 
 def deploy(ctx: dict) -> dict:
-    common.require(ctx, "subnet_id", "lambda_sg_id", "agencies_table", "tickets_table",
-                   "tickets_stream_arn", "ticket_topic_arn")
+    common.require(ctx, "subnet_id", "lambda_sg_id", "agencies_table", "tickets_table", "ticket_topic_arn")
     lam = ctx["session"].client("lambda")
     if not ctx["outputs"].get("cin_salt"):
         ctx["outputs"]["cin_salt"] = secrets.token_hex(32)
@@ -57,7 +62,21 @@ def deploy(ctx: dict) -> dict:
         if spec.get("stream"):
             _ensure_stream_trigger(lam, name, ctx["outputs"][spec["stream"]])
         functions[key] = {"name": name, "arn": arn}
+    for key in LEGACY:
+        _remove_function(lam, common.name(ctx, key))
     return {"functions": functions, "cin_salt": ctx["outputs"]["cin_salt"]}
+
+
+def _remove_function(lam, name: str) -> None:
+    """Supprime une fonction obsolète et ses déclencheurs (idempotent)."""
+    try:
+        for mapping in lam.list_event_source_mappings(FunctionName=name).get("EventSourceMappings", []):
+            lam.delete_event_source_mapping(UUID=mapping["UUID"])
+        lam.delete_function(FunctionName=name)
+        common.log("lambdas", f"{name} (obsolète) supprimée")
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ResourceNotFoundException":
+            raise
 
 
 def build_zip(key: str) -> bytes:

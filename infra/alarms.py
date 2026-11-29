@@ -24,5 +24,11 @@ def deploy(ctx: dict) -> dict:
             Tags=common.tag_list(ctx),
         )
         names.append(alarm_name)
+    # Alarmes de fonctions supprimées (ex. ancienne Lambda notifier) : retirées pour ne pas rester orphelines.
+    stale = [a["AlarmName"] for a in cw.describe_alarms(AlarmNamePrefix=common.name(ctx, ""))["MetricAlarms"]
+             if a["AlarmName"].endswith("-errors") and a["AlarmName"] not in names]
+    if stale:
+        cw.delete_alarms(AlarmNames=stale)
+        common.log("alarms", f"alarmes obsolètes supprimées : {', '.join(stale)}")
     common.log("alarms", f"{len(names)} alarmes d'erreurs configurées")
     return {"alarms": names}

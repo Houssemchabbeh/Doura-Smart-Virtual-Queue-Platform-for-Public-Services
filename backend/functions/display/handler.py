@@ -1,8 +1,10 @@
 """Lambda display : GET /display?agency_id=AG-TUN-03 (public, utilisée par l'écran de la salle d'attente).
 
 Responsable : Mouhamed.
-Renvoie les 5 derniers tickets appelés de l'agence, avec leur guichet.
+Renvoie les 5 derniers tickets appelés de l'agence, avec leur guichet, et le nombre de personnes en attente
+par service (utilisé par l'écran public et les espaces agent et responsable).
 Index AgencyCalled de la table tickets : PK agency_id, SK called_at (seuls les tickets appelés y figurent).
+Index WaitingQueue : PK queue_key (<agence>#<date>#<lettre>), Select=COUNT pour le nombre en attente.
 """
 import os
 
@@ -15,6 +17,28 @@ DYNAMODB = boto3.resource("dynamodb")
 TICKETS = DYNAMODB.Table(os.environ["TICKETS_TABLE"])
 AGENCIES = DYNAMODB.Table(os.environ["AGENCIES_TABLE"])
 LIMIT = 5
+
+
+def _waiting_counts(agency_id: str) -> list:
+    """Nombre de tickets WAITING aujourd'hui, pour chaque service de l'agence (ordre des lettres)."""
+    day, _ = dc.today()
+    services = AGENCIES.query(KeyConditionExpression=Key("agency_id").eq(agency_id)
+                              & Key("item").begins_with("SERVICE#")).get("Items", [])
+    result = []
+    for service in sorted(services, key=lambda s: s.get("letter", "")):
+        letter = service.get("letter")
+        kwargs = {"IndexName": "WaitingQueue", "Select": "COUNT",
+                  "KeyConditionExpression": Key("queue_key").eq(f"{agency_id}#{day}#{letter}")}
+        count = 0
+        while True:
+            page = TICKETS.query(**kwargs)
+            count += page.get("Count", 0)
+            if "LastEvaluatedKey" not in page:
+                break
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        result.append({"letter": letter, "service": service.get("code"), "name": service.get("name"),
+                       "waiting": count})
+    return result
 
 
 def lambda_handler(event, context):
@@ -44,5 +68,6 @@ def lambda_handler(event, context):
         "agency_id": agency_id,
         "agency_name": agency.get("name"),
         "called": called,
+        "waiting": _waiting_counts(agency_id),
         "generated_at": dc.now_iso(),
     })

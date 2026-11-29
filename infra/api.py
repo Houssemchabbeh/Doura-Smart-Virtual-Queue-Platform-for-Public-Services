@@ -41,7 +41,9 @@ ROUTES = [
 CORS = {
     "Access-Control-Allow-Origin": "'*'",
     "Access-Control-Allow-Headers": "'Content-Type,Authorization'",
-    "Access-Control-Allow-Methods": "'GET,POST,OPTIONS'",
+    # Toutes les méthodes de l'API : sans PUT/PATCH/DELETE ici, le navigateur bloque l'annulation d'un ticket,
+    # la clôture par l'agent et la modification/suppression d'un service (pré-vol CORS refusé).
+    "Access-Control-Allow-Methods": "'GET,POST,PUT,PATCH,DELETE,OPTIONS'",
 }
 
 

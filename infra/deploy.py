@@ -31,6 +31,7 @@ STEPS = [
     ("s3_site", s3_site.deploy),          # bucket et URL du site
     ("cognito", cognito.deploy),          # user pool et client
     ("lambdas", lambdas.deploy),          # fonctions   (besoin : network, dynamodb, sns)
+    ("cognito_triggers", cognito.attach_triggers),  # inscription citoyen (besoin : cognito, lambdas)
     ("api", api.deploy),                  # URL de l'API (besoin : lambdas, cognito)
     ("alarms", alarms.deploy),            # alarmes     (besoin : lambdas, sns)
     ("site_cfg", s3_site.upload_config),  # config.js   (besoin : api, cognito)
