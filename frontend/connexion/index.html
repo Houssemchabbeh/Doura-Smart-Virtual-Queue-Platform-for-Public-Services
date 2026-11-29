@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doura · Connexion</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <!-- Connexion Cognito (citoyen, agent, responsable) - Responsable : Houssem -->
+  <main class="container">
+    <div class="login-box">
+      <p><a href="../">← Accueil</a></p>
+      <section class="card">
+        <h1>Connexion</h1>
+        <p class="muted">Un seul formulaire pour tous les rôles : vous êtes redirigé vers votre espace.</p>
+        <form id="login-form" novalidate>
+          <label for="email">E-mail</label>
+          <input id="email" type="email" autocomplete="username" required>
+          <label for="password">Mot de passe</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+          <div class="form-actions">
+            <button class="btn" type="submit" id="submit">Se connecter</button>
+          </div>
+          <p id="msg" class="flash-msg" hidden></p>
+        </form>
+        <p class="hint">Pas encore de compte ? <a href="../inscription/">Créer un compte citoyen</a>
+          avec votre e-mail pour recevoir les notifications de vos tickets.</p>
+      </section>
+
+      <section class="card">
+        <h3>Comptes de démonstration (fictifs)</h3>
+        <p class="hint">Cliquez sur un compte pour remplir l'e-mail.</p>
+        <ul class="demo-accounts" id="demo-accounts"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/auth.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var A = window.DouraAuth;
+      var msg = document.getElementById("msg");
+      var params = new URLSearchParams(window.location.search);
+
+      // Comptes créés par infra/cognito.py (données fictives).
+      var DEMO = [
+        ["citoyen1@doura.test", "Citoyen"],
+        ["citoyen2@doura.test", "Citoyen"],
+        ["agent.tunis@doura.test", "Agent · AG-TUN-03"],
+        ["agent.ariana@doura.test", "Agent · AG-ARI-01"],
+        ["manager.tunis@doura.test", "Responsable · AG-TUN-03"]
+      ];
+      var list = document.getElementById("demo-accounts");
+      DEMO.forEach(function (d) {
+        var li = document.createElement("li");
+        var code = document.createElement("code");
+        code.textContent = d[0];
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn ghost small";
+        btn.textContent = d[1];
+        btn.addEventListener("click", function () {
+          document.getElementById("email").value = d[0];
+          document.getElementById("password").focus();
+        });
+        li.appendChild(code);
+        li.appendChild(btn);
+        list.appendChild(li);
+      });
+
+      if (params.get("denied")) {
+        A.flash(msg, "Ce compte n'a pas accès à cet espace. Connectez-vous avec un autre compte.", "error");
+      }
+
+      // Déjà connecté : aller directement à son espace (sauf si on arrive après un refus d'accès).
+      var existing = A.session();
+      if (existing && !params.get("denied") && A.homeFor(existing.role)) {
+        window.location.replace("../" + A.homeFor(existing.role));
+        return;
+      }
+
+      document.getElementById("login-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var email = document.getElementById("email").value.trim();
+        var password = document.getElementById("password").value;
+        if (!email || !password) {
+          A.flash(msg, "Saisissez l'e-mail et le mot de passe.", "error");
+          return;
+        }
+        var btn = document.getElementById("submit");
+        btn.disabled = true;
+        A.flash(msg, "Connexion…");
+        A.login(email, password)
+          .then(function (s) {
+            var home = A.homeFor(s.role);
+            if (!home) {
+              throw new Error("Aucun espace prévu pour le rôle " + (s.role || "inconnu") + ".");
+            }
+            var next = params.get("next");
+            window.location.href = "../" + (next && next === home ? next : home);
+          })
+          .catch(function (err) {
+            if (err.code === "UserNotConfirmedException") {
+              window.location.href = "../inscription/?step=confirm&email=" + encodeURIComponent(email);
+              return;
+            }
+            A.flash(msg, err.message, "error");
+            btn.disabled = false;
+          });
+      });
+    })();
+  </script>
+</body>
+</html>

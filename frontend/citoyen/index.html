@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doura · Espace citoyen</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <!-- Espace citoyen : prendre un ticket, suivre sa position, annuler - Responsable : Houssem -->
+  <header id="app-header" class="app-header"></header>
+
+  <main class="app-main">
+    <div class="grid-2">
+      <section class="card">
+        <h2>Prendre un ticket</h2>
+        <form id="ticket-form" novalidate>
+          <label for="agency">Agence</label>
+          <select id="agency" required><option value="">Chargement…</option></select>
+
+          <label>Service</label>
+          <div id="services" class="choices"><span class="muted">Choisissez d'abord une agence.</span></div>
+
+          <label for="cin">Numéro de CIN <span class="hint">8 chiffres · jamais conservé, seule une empreinte l'est</span></label>
+          <input id="cin" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="ex. 01234567">
+
+          <div class="form-actions">
+            <button class="btn" type="submit" id="take-btn">Prendre un ticket</button>
+          </div>
+          <p id="form-msg" class="flash-msg" hidden></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Mes tickets</h2>
+        <div id="tickets"><p class="muted">Aucun ticket pour le moment.</p></div>
+        <p id="refresh-status" class="status muted"></p>
+        <p id="notif-info" class="hint"></p>
+      </section>
+    </div>
+  </main>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/auth.js"></script>
+  <script src="citoyen.js"></script>
+</body>
+</html>
