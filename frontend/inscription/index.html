@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doura · Créer un compte citoyen</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <!-- Inscription libre d'un citoyen (Cognito SignUp + code e-mail) - Responsable : Houssem -->
+  <main class="container">
+    <div class="login-box">
+      <p><a href="../connexion/">← Connexion</a></p>
+
+      <!-- Étape 1 : e-mail et mot de passe -->
+      <section class="card" id="step-signup">
+        <h1>Créer un compte citoyen</h1>
+        <p class="muted">Utilisez votre vraie adresse e-mail : vous y recevrez le code d'activation, puis les
+          notifications de vos tickets (appel au guichet, service, annulation).</p>
+        <form id="signup-form" novalidate>
+          <label for="email">E-mail</label>
+          <input id="email" type="email" autocomplete="email" required>
+          <label for="password">Mot de passe <span class="hint">8 caractères min., majuscule, minuscule, chiffre, symbole</span></label>
+          <input id="password" type="password" autocomplete="new-password" required>
+          <label for="password2">Confirmer le mot de passe</label>
+          <input id="password2" type="password" autocomplete="new-password" required>
+          <div class="form-actions">
+            <button class="btn" type="submit" id="signup-btn">Créer mon compte</button>
+          </div>
+          <p id="signup-msg" class="flash-msg" hidden></p>
+        </form>
+        <p class="hint">Déjà reçu un code ? <a href="#" id="go-confirm">Saisir le code d'activation</a></p>
+      </section>
+
+      <!-- Étape 2 : code reçu par e-mail -->
+      <section class="card" id="step-confirm" hidden>
+        <h1>Activer le compte</h1>
+        <p class="muted">Un code à 6 chiffres a été envoyé à <strong id="sent-to"></strong> (expéditeur
+          <em>no-reply@verificationemail.com</em> ; pensez à regarder les courriers indésirables).</p>
+        <form id="confirm-form" novalidate>
+          <label for="confirm-email">E-mail</label>
+          <input id="confirm-email" type="email" autocomplete="email" required>
+          <label for="code">Code d'activation</label>
+          <input id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+          <div class="form-actions">
+            <button class="btn" type="submit" id="confirm-btn">Activer</button>
+            <button class="btn ghost" type="button" id="resend-btn">Renvoyer le code</button>
+          </div>
+          <p id="confirm-msg" class="flash-msg" hidden></p>
+        </form>
+      </section>
+
+      <!-- Étape 3 : compte actif, abonnement aux notifications à confirmer -->
+      <section class="card" id="step-done" hidden>
+        <h1>Compte activé ✓</h1>
+        <p><strong>Dernière étape pour recevoir vos notifications :</strong> un e-mail
+          « <em>AWS Notification - Subscription Confirmation</em> » vient de vous être envoyé.
+          Ouvrez-le et cliquez sur <strong>Confirm subscription</strong> (une seule fois).</p>
+        <p class="hint">Sans cette confirmation, le compte fonctionne mais aucun e-mail de suivi n'est envoyé.</p>
+        <div class="form-actions">
+          <button class="btn" type="button" id="go-space">Accéder à mon espace citoyen</button>
+        </div>
+        <p id="done-msg" class="flash-msg" hidden></p>
+      </section>
+    </div>
+  </main>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/auth.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var A = window.DouraAuth;
+      var params = new URLSearchParams(window.location.search);
+      var password = null;  // gardé en mémoire seulement pour la connexion automatique après activation
+
+      function show(step) {
+        ["signup", "confirm", "done"].forEach(function (s) {
+          document.getElementById("step-" + s).hidden = s !== step;
+        });
+      }
+
+      function goConfirm(email) {
+        document.getElementById("sent-to").textContent = email || "votre adresse";
+        document.getElementById("confirm-email").value = email || "";
+        show("confirm");
+        document.getElementById(email ? "code" : "confirm-email").focus();
+      }
+
+      if (params.get("step") === "confirm") { goConfirm(params.get("email")); }
+      document.getElementById("go-confirm").addEventListener("click", function (e) {
+        e.preventDefault();
+        goConfirm(document.getElementById("email").value.trim());
+      });
+
+      // Étape 1
+      document.getElementById("signup-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var msg = document.getElementById("signup-msg");
+        var email = document.getElementById("email").value.trim().toLowerCase();
+        var p1 = document.getElementById("password").value;
+        var p2 = document.getElementById("password2").value;
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { A.flash(msg, "Adresse e-mail invalide.", "error"); return; }
+        if (p1 !== p2) { A.flash(msg, "Les deux mots de passe ne correspondent pas.", "error"); return; }
+        if (p1.length < 8 || !/[A-Z]/.test(p1) || !/[a-z]/.test(p1) || !/\d/.test(p1) || !/[^A-Za-z0-9]/.test(p1)) {
+          A.flash(msg, "Mot de passe trop faible : 8 caractères minimum, avec majuscule, minuscule, chiffre et symbole.", "error");
+          return;
+        }
+        var btn = document.getElementById("signup-btn");
+        btn.disabled = true;
+        A.flash(msg, "Création du compte…");
+        A.signUp(email, p1)
+          .then(function () {
+            password = p1;
+            goConfirm(email);
+          })
+          .catch(function (err) {
+            if (err.code === "UsernameExistsException") {
+              A.flash(msg, "Un compte existe déjà avec cet e-mail. S'il n'est pas encore activé, saisissez le code reçu.", "error");
+              document.getElementById("go-confirm").focus();
+            } else {
+              A.flash(msg, err.message, "error");
+            }
+          })
+          .then(function () { btn.disabled = false; });
+      });
+
+      // Étape 2
+      document.getElementById("confirm-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var msg = document.getElementById("confirm-msg");
+        var email = document.getElementById("confirm-email").value.trim().toLowerCase();
+        var code = document.getElementById("code").value.trim();
+        if (!email || !/^\d{6}$/.test(code)) { A.flash(msg, "Saisissez l'e-mail et le code à 6 chiffres.", "error"); return; }
+        var btn = document.getElementById("confirm-btn");
+        btn.disabled = true;
+        A.flash(msg, "Activation…");
+        A.confirmSignUp(email, code)
+          .then(function () {
+            document.getElementById("confirm-email").dataset.done = email;
+            show("done");
+          })
+          .catch(function (err) { A.flash(msg, err.message, "error"); })
+          .then(function () { btn.disabled = false; });
+      });
+
+      document.getElementById("resend-btn").addEventListener("click", function () {
+        var msg = document.getElementById("confirm-msg");
+        var email = document.getElementById("confirm-email").value.trim().toLowerCase();
+        if (!email) { A.flash(msg, "Saisissez d'abord votre e-mail.", "error"); return; }
+        A.resendCode(email)
+          .then(function () {
+            document.getElementById("sent-to").textContent = email;
+            A.flash(msg, "Nouveau code envoyé.", "ok");
+          })
+          .catch(function (err) { A.flash(msg, err.message, "error"); });
+      });
+
+      // Étape 3 : connexion automatique si le mot de passe vient d'être saisi, sinon page de connexion.
+      document.getElementById("go-space").addEventListener("click", function () {
+        var email = document.getElementById("confirm-email").dataset.done;
+        if (!password) { window.location.href = "../connexion/"; return; }
+        A.login(email, password)
+          .then(function () { window.location.href = "../citoyen/"; })
+          .catch(function (err) { A.flash(document.getElementById("done-msg"), err.message, "error"); });
+      });
+    })();
+  </script>
+</body>
+</html>
