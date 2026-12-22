@@ -14,3 +14,7 @@ frontend/shared/config.js
 .aws/
 *.pem
 .env
+
+# Simulateur : identifiants des comptes générés et rapports de charge
+simulator/.state-*.json
+simulator/reports/

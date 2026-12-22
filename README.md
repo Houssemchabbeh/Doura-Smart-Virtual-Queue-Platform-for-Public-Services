@@ -73,6 +73,9 @@ créé), une seule zone de disponibilité. Détail technique de l'API et du mod�
 
 ## Démonstration (interfaces web)
 
+Guide complet de la démonstration, de bout en bout et depuis la console AWS :
+[docs/console_demo.md](docs/console_demo.md).
+
 Ouvrir l'URL **Site** affichée par le déploiement. Une seule page de connexion sert tous les rôles : après
 connexion, chacun est redirigé vers son espace.
 
@@ -129,6 +132,35 @@ du Learner Lab) ; les compteurs du scénario y apparaissent en 1 à 3 minutes.
 Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` sans CIN), CloudWatch Logs
 (`/aws/lambda/doura-demo-*` : événements `ticket_created`, `ticket_called`, `notification_sent`).
 
+### Simulateur
+
+Anime la démo (écran public, espaces agent et responsable, tableau de bord CloudWatch) et mesure les performances.
+Rien n'est codé en dur : agences, services et guichets sont lus depuis `GET /agencies`. Les citoyens fictifs
+(`sim.citoyen.<aléatoire>@doura.test`) et les agents virtuels (`sim.agent.<agence>.<guichet>@doura.test`) ont des
+mots de passe générés, gardés dans `simulator/.state-<stage>.json` (ignoré par Git) ; ils ne reçoivent aucun e-mail.
+
+```bash
+# Facultatif : 1 à 4 adresses de l'équipe qui recevront les vrais e-mails « C'est votre tour »
+# (utiliser un alias, ex. prenom+sim@gmail.com : le simulateur fixe le mot de passe de ces comptes).
+export DOURA_SIM_TEAM_EMAILS="prenom+sim@gmail.com,autre+sim@gmail.com"
+export DOURA_SIM_TEAM_PASSWORD="..."
+
+python simulator/simulate.py --stage test setup --citizens 30     # comptes (identifiants du lab) ; idempotent
+python simulator/simulate.py --stage test run --minutes 10 --speed 20 --arrivals 6 [--agency AG-TUN-03]
+python simulator/simulate.py --stage test burst --tickets 50 --workers 10 --callers 4
+python simulator/simulate.py --stage test cleanup [--team]       # supprime les comptes sim.* (--team : l'équipe)
+```
+
+- `setup` : chaque adresse de l'équipe reçoit un e-mail « Subscription Confirmation » à confirmer une fois.
+- `run` : arrivées aléatoires (5 % d'annulations), un agent virtuel par guichet ouvert (8 % d'absents) ;
+  `--speed 20` = une minute réelle pour 20 minutes simulées. Un compte de l'équipe prend un ticket toutes les
+  `--team-every` minutes (3 par défaut). Les agents virtuels appellent aussi les tickets déjà en attente.
+  Fermer un guichet depuis l'espace responsable l'arrête en moins de 30 s. Ctrl+C : arrêt propre.
+- `burst` : choisit un service dont les files sont vides (aucun vrai ticket n'est appelé), crée les tickets en
+  parallèle puis les fait appeler par plusieurs guichets à la fois ; vérifie l'absence de doublon, puis nettoie.
+- Rapport : latence p50/p95/max et codes de réponse par route (429 = limite de concurrence Lambda du lab),
+  enregistré dans `simulator/reports/`.
+
 ---
 
 ## Fonctionnalités réalisées
@@ -153,12 +185,12 @@ Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` 
   erreurs de l'API ; état des alarmes ; dernières erreurs des journaux). Métriques métier publiées au format EMF
   (sans appel réseau depuis le sous-réseau privé). Alarmes : erreurs de chaque Lambda, erreurs 5XX de l'API,
   attente moyenne supérieure à 30 minutes ; alertes e-mail à l'équipe (`DOURA_ALERT_EMAILS`).
-- **Qualité** : 90 tests automatiques (pytest + moto), flake8, intégration continue GitHub Actions.
+- **Simulateur** (`simulator/`) : citoyens fictifs et un agent virtuel par guichet qui animent une journée
+  d'agence en temps accéléré ; test de charge (numéros uniques, aucun ticket appelé deux fois) ; rapport de latence.
+- **Qualité** : 100 tests automatiques (pytest + moto), flake8, intégration continue GitHub Actions.
 
 ## Fonctionnalités à réaliser
 
-- **Simulateur de charge** (`simulator/`) : génération de citoyens et d'agents fictifs pour animer la démo
-  et mesurer les performances.
 - **Ouverture / fermeture des guichets** par l'agent lui-même (aujourd'hui : responsable ou administrateur).
 - **Estimation d'attente** basée sur l'historique réel des temps de service.
 - **Sécurité** : sel du CIN dans AWS Secrets Manager (actuellement variable d'environnement de la Lambda).
@@ -172,6 +204,7 @@ backend/common/       modules partagés : réponses HTTP, validation, notificati
 backend/functions/    une Lambda par dossier (handler.py)
 frontend/             site statique : accueil, connexion, inscription, citoyen, agent, responsable, admin, display
 infra/                déploiement Boto3 (deploy.py + un module par service)
+simulator/            simulateur de charge (setup, run, burst, cleanup)
 scripts/              scénarios de démonstration sur l'API réelle
 tests/                tests unitaires et de déploiement (moto)
 docs/                 documentation technique et guides de démonstration

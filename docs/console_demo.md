@@ -1,166 +1,223 @@
-# Console demo – API Gateway, Lambda and Cognito
+# Doura – end-to-end demo guide (AWS console)
 
-A step-by-step walkthrough of the deployed backend that uses only the **AWS console** and a **browser** (no VS Code
-terminal). It takes about 15 minutes.
+This guide shows the whole product to the instructors, from the citizen's phone to the CloudWatch dashboard. Nearly
+everything runs in the **AWS console** and a **browser**. The only terminal commands are the seed and the simulator,
+and both can be run before the demo.
 
-Deployed stage: **`test`**. All resources are named `doura-test-...`, in region **us-east-1 (N. Virginia)**.
-
----
-
-## 1. Key ideas (read once)
-
-### How a protected call works in real life
-
-```
-Citizen app ──(Authorization: <Cognito token>)──▶ API Gateway
-                                                   │ 1. Cognito authorizer checks the token
-                                                   │    (bad or missing token → 401, the Lambda is never called)
-                                                   │ 2. copies the user's identity into the event:
-                                                   │    requestContext.authorizer.claims = {sub, email, cognito:groups, custom:agency_id}
-                                                   ▼
-                                                 Lambda reads those claims
-                                                   3. checks the role (CITIZEN / AGENT / MANAGER) → 403 if wrong
-                                                   4. checks the agency (an agent only acts on their own agency) → 403
-                                                   5. runs the business logic on DynamoDB
-```
-
-So there are **two security layers**: Cognito in API Gateway (*who are you?*), then the Lambda (*are you allowed
-to do this?*).
-
-### What each console tool tests
-
-| Tool | Goes through Cognito? | Use it to show |
-|---|---|---|
-| Browser URL | yes (public routes need no token) | the real public API |
-| API Gateway → Test tab | **no**, it skips the authorizer | that each route is wired to its Lambda (the logs show the call) |
-| Lambda → Test tab | **no**, there is no API Gateway | the business logic, by **writing the claims by hand** to act as any user |
-| CloudShell + real token | **yes** | the complete chain, with a real Cognito login |
-
-In the Lambda test events below, `requestContext.authorizer.claims` is **written by hand**: this simulates what the
-Cognito authorizer would have added. No token is generated. If you remove the `authorizer` block, the Lambda answers
-**401**. That is the proof that it never trusts a request without an identity.
+- Deployed stage: **`test`**, region **us-east-1 (N. Virginia)**, Learner Lab account `222460427646`.
+- All resources are named `doura-test-...`.
+- Duration: about 30 minutes (see the running order in section 11).
 
 ---
 
-## 2. Get the URLs from the console
+## 1. Links and accounts
 
-| What | Where in the console |
+| What | Value |
 |---|---|
-| **API URL** | API Gateway → APIs → `doura-test-api` → **Stages** → `v1` → **Invoke URL** |
-| API URL (alternative) | Lambda → `doura-test-agencies` → **Configuration → Triggers** → API endpoint |
-| **Display page URL** | S3 → `doura-test-site-211125299811` → **Properties** → *Static website hosting* → endpoint, then add `/display/index.html?agency=AG-TUN-03` |
-| Cognito App client ID | Cognito → User pools → `doura-test-users` → **App integration** → App clients |
+| Website | http://doura-test-site-222460427646.s3-website-us-east-1.amazonaws.com |
+| Waiting-room screen | http://doura-test-site-222460427646.s3-website-us-east-1.amazonaws.com/display/index.html?agency=AG-TUN-03 |
+| API | https://303qdopf35.execute-api.us-east-1.amazonaws.com/v1 |
+| CloudWatch dashboard | https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards/dashboard/doura-test-supervision |
+| Cognito user pool | `doura-test-users` (`us-east-1_idNpwwCup`), app client `doura-test-web` (`7cusujdg9h6rf5sajj60oogu6g`) |
 
-Current values:
+If the lab account changes, the same values are found in the console:
 
-- API: `https://5a7nlao48l.execute-api.us-east-1.amazonaws.com/v1`
-- Display: `http://doura-test-site-211125299811.s3-website-us-east-1.amazonaws.com/display/index.html?agency=AG-TUN-03`
-- App client ID: `331gcuv5n14c4cc4ehardnpn47`
+| Value | Where |
+|---|---|
+| Website | S3 → `doura-test-site-<account>` → Properties → Static website hosting |
+| API | API Gateway → `doura-test-api` → Stages → `v1` → Invoke URL |
+| Client ID | Cognito → `doura-test-users` → App integration → App clients |
 
----
+**Staff accounts** were created at deploy time. They are fictitious and have no mailbox. The password is
+`Doura#Demo2026` unless `DOURA_TEST_PASSWORD` was set at deploy time.
 
-## 3. Preparation (day of the demo, 10 minutes before)
+| Account | Role | Agency |
+|---|---|---|
+| `admin@doura.test` | Administrator | all |
+| `manager.tunis@doura.test` | Agency manager | AG-TUN-03 |
+| `agent.tunis@doura.test` | Counter agent | AG-TUN-03 |
+| `agent.ariana@doura.test` | Counter agent | AG-ARI-01 |
+| `citoyen1@doura.test`, `citoyen2@doura.test` | Citizen | – |
 
-1. Start the Learner Lab and open the AWS console.
-2. **E-mail notifications:** SNS → Topics → `doura-test-ticket-events` → Subscriptions. If the status is
-   *PendingConfirmation*, open the "AWS Notification – Subscription Confirmation" e-mail and click **Confirm
-   subscription** (or use **Request confirmation** in the console).
-3. **Today's queue:** the waiting tickets are created for **one day**. If the seed was not run today, *call-next*
-   answers 204 (empty queue). Run the seed once, the only terminal command:
-   `python infra/deploy.py --stage test --only seed`. Alternatively, create tickets yourself with tests L1 and L2
-   below.
-4. **The display page only shows CALLED tickets.** It is the "now calling" board of the waiting room: a WAITING
-   ticket never appears there. After the seed, the screen is empty until an agent calls someone (test Q1). Run Q1
-   once before the demo so the screen is not empty, then run it live to show the screen updating.
-5. Open these tabs: the Display page, DynamoDB → Tables, API Gateway → `doura-test-api`, Lambda → Functions,
-   CloudWatch → Log groups, and your mailbox.
-6. Create the Lambda test events in section 6 in advance (Test tab → *Create new event* → name → paste → **Save**).
-   During the demo, you only pick the event and click **Test**.
+**Citizen with real e-mails:** sign up on the website with a real address (section 4.1). Use one that has never
+registered before, for example a Gmail alias `you+demo@gmail.com`.
 
 ---
 
-## 4. Architecture tour (2 min)
+## 2. Preparation
 
-1. **DynamoDB → Tables**: the 3 tables `doura-test-agencies`, `doura-test-tickets` and `doura-test-control`.
-   - `tickets` → *Indexes*: `WaitingQueue` (waiting tickets in order) and `AgencyCalled` (the display screen).
-   - `tickets` → *Explore items*: only `cin_hash` is stored, **never the CIN itself**.
-   - `agencies` → *Explore items*: `META`, `SERVICE#A` and `COUNTER#C01` items of one agency in the same table.
-2. **Cognito → `doura-test-users` → Groups**: CITIZEN, AGENT, MANAGER, ADMIN. **Users**: fake accounts
-   (`citoyen1@doura.test`, `agent.tunis@doura.test`, `manager.tunis@doura.test`...).
-3. **API Gateway → `doura-test-api` → Resources**: the route tree. Click `POST /tickets` → *Method request*: the
-   authorization is the **Cognito** authorizer. Click *Integration request*: **Lambda proxy** → `doura-test-tickets`.
-4. **API Gateway → Authorizers**: `doura-test-cognito`, of type Cognito user pool.
-5. **Lambda → Functions**: 6 functions. Open `doura-test-notifier` → its trigger is the **DynamoDB stream** of the
-   tickets table.
+### The day before
+
+1. **Rehearse once** with this guide. Note that e-mails can take up to 1 minute to arrive.
+2. **Sign up the demo citizen** (section 4.1) and confirm *both* e-mails: the Cognito code and the
+   "AWS Notification – Subscription Confirmation" e-mail. Without the second one, no ticket e-mail is delivered.
+3. *(Optional)* **Prepare the simulator** accounts (section 8.1). Each team address also confirms its
+   subscription e-mail.
+
+### 15 minutes before
+
+1. Start the Learner Lab, open the AWS console, and check the region is **N. Virginia**.
+2. **Today's queue.** Tickets are stored per day, so the demo queue (8 waiting tickets for AG-TUN-03, service A)
+   only exists on the day the seed ran. On a new day, run it once from the repository:
+   `python infra/deploy.py --stage test --only seed`.
+   Do **not** run it a second time on a day when tickets were already taken: it resets the numbering.
+3. **SNS check:** SNS → Topics → `doura-test-ticket-events` → Subscriptions. The demo citizen's address must say
+   **Confirmed**.
+4. Open these tabs, in this order:
+   1. Website: one normal window and **one private window**, so that two people can be logged in at once.
+   2. Waiting-room screen, on a second monitor if possible.
+   3. DynamoDB → Tables.
+   4. Lambda → Functions.
+   5. CloudWatch dashboard.
+   6. Your mailbox, on your phone if possible.
+5. Create the Lambda test events from section 6 in advance: Test tab → *Create new event* → name → paste →
+   **Save**. During the demo you only pick an event and click **Test**.
 
 ---
 
-## 5. Public API in the browser and the API Gateway Test tab (2 min)
+## 3. Architecture tour in the console (4 min)
 
-### In the browser
+Start with the diagram from the report, then show that each box exists.
 
-| URL (after the API URL) | Expected |
+| Console | Show | Key point |
+|---|---|---|
+| **S3** → `doura-test-site-222460427646` | the `frontend/` files, Static website hosting | static site, no web server to manage |
+| **API Gateway** → `doura-test-api` → Resources | the route tree (**24 routes**) | open `POST /tickets` → Method request: authorization = **Cognito**; Integration request: **Lambda proxy** |
+| API Gateway → Authorizers | `doura-test-cognito` (Cognito user pool) | the token is checked **before** any Lambda runs |
+| **Lambda** → Functions | **7 functions**: health, agencies, display, tickets, queue, signup, admin | one function per business area |
+| Lambda → `doura-test-tickets` → Configuration → VPC | private subnet, security group with no inbound rule | the Lambdas that touch data run in a **private subnet with no Internet access** |
+| **VPC** → Endpoints | DynamoDB and S3 (gateway), **SNS (interface)** | how a private Lambda still reaches DynamoDB and sends e-mails |
+| **DynamoDB** → Tables | `doura-test-agencies`, `doura-test-tickets`, `doura-test-control` | see the details below |
+| **Cognito** → `doura-test-users` | Groups: CITIZEN, AGENT, MANAGER, ADMIN; User pool properties → Lambda triggers: **Post confirmation → `doura-test-signup`** | role-based access; sign-up is automated |
+| **SNS** → Topics | `doura-test-ticket-events` (citizens), `doura-test-alerts` (team) | open a citizen subscription → **Subscription filter policy** `{"owner_sub": [...]}`: each citizen only gets **their own** e-mails |
+| **CloudWatch** | Dashboards → `doura-test-supervision`, Alarms (9) | supervision, shown in detail in section 9 |
+
+DynamoDB details to show:
+- `agencies` → *Explore items*: the `META`, `SERVICE#A` and `COUNTER#C01` items of one agency sit in one partition
+  (single-table design).
+- `tickets` → *Indexes*: `WaitingQueue` (waiting tickets, oldest first) and `AgencyCalled` (the waiting-room screen).
+- `control`: `SEQ#...` items (atomic counter per queue and day, so no number is given twice) and `ACTIVE#...` items
+  (lock: one active ticket per ID number and service).
+
+---
+
+## 4. The product, live in the browser (10 min)
+
+Keep the waiting-room screen visible the whole time. It refreshes every 5 seconds.
+
+### 4.1 Citizen sign-up (only if not done the day before)
+
+1. Website → **Créer un compte**: e-mail, password (the rules turn green as you type), then the 6-digit code
+   received by e-mail.
+2. **Console proof:**
+   - Cognito → Users: the new account, status *Confirmed*, group **CITIZEN**.
+   - CloudWatch → Log groups → `/aws/lambda/doura-test-signup`: `notifications_subscribed`.
+   - SNS → `doura-test-ticket-events` → Subscriptions: a new subscription with a filter policy. Confirm the
+     "Subscription Confirmation" e-mail.
+
+### 4.2 The citizen takes a ticket
+
+1. Normal window → **Se connecter** as the demo citizen → choose *Municipalité de Tunis-Centre* → a service, for
+   example **B – État civil**, whose queue is short → enter an 8-digit ID number → **Prendre un ticket**.
+2. The ticket stub shows the number (for example `B-001`), the position and the estimated wait.
+3. Take the same service again: refused, because there is already an active ticket for this ID number and service
+   today.
+4. **Console proof:** DynamoDB → `doura-test-tickets` → Explore items → the new item:
+   - `status = WAITING`, `owner_sub`, and **`cin_hash` only**: the ID number itself is never stored.
+   - In `doura-test-control`, the matching `ACTIVE#...` lock and the `SEQ#AG-TUN-03#<day>#B` counter.
+
+### 4.3 The agent calls the citizen
+
+1. Private window → log in as `agent.tunis@doura.test` → choose counter **C01** (it handles services A and B) →
+   **Appeler le suivant**. Several clicks may be needed: A tickets from the seed are older and are called first,
+   in order of arrival.
+2. When the citizen's ticket is called:
+   - the **waiting-room screen** shows `B-001 → C01`;
+   - the **citizen's page** turns amber ("C'est votre tour") and the phone vibrates;
+   - the **e-mail** "Doura - C'est votre tour : ticket B-001, guichet C01" arrives.
+3. The agent clicks **Servi**. The e-mail "Doura - Ticket B-001 servi" arrives, and the citizen's history shows the
+   ticket as served.
+4. *(Optional)* Call the next one and click **Absent**: e-mail "absence constatee". Or take a new ticket as the
+   citizen and **Annuler**: e-mail "annule".
+5. **Console proof:**
+   - DynamoDB: the item now has `status = SERVED`, `called_at`, `served_at` and `counter_id`.
+   - CloudWatch → Log groups → `/aws/lambda/doura-test-queue`: `ticket_called`, then `notification_sent`.
+
+### 4.4 The agency manager
+
+1. Log in as `manager.tunis@doura.test` (private window, after logging out the agent).
+2. **Services:** add a service (letter E, name, opening hours, documents to bring, average duration), edit it, then
+   delete it. Trying to delete service A is refused, because citizens are still waiting.
+3. **Counters:** close counter C02, then reopen it. An agent cannot call from a closed counter.
+4. **Console proof:** DynamoDB → `doura-test-agencies` → the `SERVICE#E` item appears and then disappears; the
+   `COUNTER#C02` item has `open = false`.
+
+### 4.5 The administrator
+
+1. Log in as `admin@doura.test` → **Agences** tab: create an agency (ID `AG-BIZ-04`, name, city, address), add a
+   service and a counter to it. It immediately appears on the home page and in `GET /agencies`.
+2. **Personnel** tab: create an agent for that agency. The page shows the **temporary password** once.
+3. Log in with that new account: the site asks for a **new password** at first login, then opens the agent area of
+   AG-BIZ-04.
+4. Back as admin: **disable** the account, then **delete** it, and delete the agency.
+5. **Console proof:** Cognito → Users: the account is created with status *Force change password*, then
+   *Confirmed*, then disabled, then gone.
+
+---
+
+## 5. The public API in the browser (2 min)
+
+Add each path to the API URL:
+
+| Path | Expected |
 |---|---|
 | `/health` | 200 `{"status": "ok", ...}` |
-| `/agencies` | 200, 3 agencies |
-| `/agencies/AG-TUN-03/services` | 200, services A to D |
-| `/display?agency_id=AG-TUN-03` | 200, the last tickets called |
+| `/agencies` | 200, every agency with its services and counters |
+| `/display?agency_id=AG-TUN-03` | 200, the latest calls and the number waiting per service |
 | `/agencies/tunis` | 400 `VALIDATION_ERROR` |
 | `/agencies/AG-XXX-99` | 404 `AGENCY_NOT_FOUND` |
-| `/tickets/AG-TUN-03_20261115_A-001` | 401 `UNAUTHORIZED` (no token: blocked by Cognito) |
+| `/me` | 401: no token, blocked by Cognito before any Lambda runs |
 
-Every error uses the same format: `{"error": {"code", "message", "request_id"}}`.
-
-### In API Gateway → Resources → method → Test tab
-
-| Method | Field to fill in | Expected |
-|---|---|---|
-| `GET /agencies` | nothing | 200 |
-| `GET /agencies/{agency_id}` | Path `agency_id` = `AG-TUN-03` | 200 |
-| `GET /agencies/{agency_id}` | `agency_id` = `tunis` | 400 |
-| `GET /display` | Query strings: `agency_id=AG-TUN-03` | 200 |
-| `POST /tickets` | Request body: `{"agency_id":"AG-TUN-03","service":"A","cin":"11223344"}` | **401 from the Lambda**: the Test tab skips Cognito, so no identity reaches the Lambda and it refuses |
-
-Show the **Logs** panel: it shows the request sent to the Lambda, the call itself and the response, which proves the
-integration works.
+Every error has the same format: `{"error": {"code", "message", "request_id"}}`.
 
 ---
 
-## 6. Lambda console tests (main scenario, 6 min)
+## 6. Security rules, tested in the Lambda console (5 min)
 
-Lambda → function → **Test** tab → choose the saved event → **Test** → open *Details* to see the `statusCode` and the
+Lambda → function → **Test** tab → choose the saved event → **Test** → open *Details* to see `statusCode` and
 `body`.
 
-> Tip: the returned `body` is a JSON string. The values to reuse (such as `ticket_id`) are inside it.
+The block `requestContext.authorizer.claims` is **written by hand**. It stands in for the identity that the Cognito
+authorizer adds to a real request. This lets you act as any role. If you remove it, the Lambda answers **401**: it
+never trusts a request that has no identity.
 
-### 6.1 Citizen – function `doura-test-tickets`
+> These events use fictitious `sub` values, so they send no e-mail. Real e-mails are shown in section 4.
 
-**L1 – Take a ticket → 201**
+### 6.1 `doura-test-tickets`
+
+**L1 – A citizen takes a ticket → 201**
 
 ```json
 {
   "resource": "/tickets",
   "httpMethod": "POST",
-  "body": "{\"agency_id\":\"AG-TUN-03\",\"service\":\"A\",\"cin\":\"11223344\"}",
+  "body": "{\"agency_id\":\"AG-TUN-03\",\"service\":\"C\",\"cin\":\"11223344\"}",
   "requestContext": {"requestId": "demo-L1",
     "authorizer": {"claims": {"sub": "demo-citizen-1", "email": "citoyen1@doura.test", "cognito:groups": "CITIZEN"}}}
 }
 ```
 
-Expected: `201`, with `ticket_id` (e.g. `AG-TUN-03_20261115_A-010`), `number`, `position` and the estimated wait.
-**Copy the `ticket_id`.**
+Copy the `ticket_id` from the body (for example `AG-TUN-03_20261222_C-004`).
 
-**L1-bis – Same event again → 409 `TICKET_ALREADY_ACTIVE`** (one active ticket per citizen and service per day).
+| Event | Change from L1 | Expected |
+|---|---|---|
+| L1-bis | none (run it again) | 409 `TICKET_ALREADY_ACTIVE` |
+| L2 | `"cin":"123"` | 400 `VALIDATION_ERROR` |
+| L3 | remove the `"authorizer"` block | 401 `UNAUTHORIZED` |
+| L4 | `"cognito:groups": "AGENT"` | 403 `FORBIDDEN` (an agent does not take tickets) |
+| L5 | `"service":"Z"` and `"cin":"99887766"` | 404 `SERVICE_NOT_FOUND` |
 
-**L2 – Another citizen → 201** (copy L1, then change `sub` to `demo-citizen-2` and `cin` to `55667788`).
-
-**L3 – Invalid CIN → 400 `VALIDATION_ERROR`**: L1 with `"cin":"123"`.
-
-**L4 – No identity → 401**: L1 without the `"authorizer"` block (keep `"requestContext": {"requestId": "demo-L4"}`).
-
-**L5 – An agent tries to take a ticket → 403 `FORBIDDEN`**: L1 with `"cognito:groups": "AGENT"`.
-
-**L6 – The citizen views their ticket → 200** (current position)
+**L6 – Another citizen reads that ticket → 403 `NOT_OWNER`**
 
 ```json
 {
@@ -168,96 +225,80 @@ Expected: `201`, with `ticket_id` (e.g. `AG-TUN-03_20261115_A-010`), `number`, `
   "httpMethod": "GET",
   "pathParameters": {"ticket_id": "PASTE_THE_TICKET_ID_FROM_L1"},
   "requestContext": {"requestId": "demo-L6",
-    "authorizer": {"claims": {"sub": "demo-citizen-1", "cognito:groups": "CITIZEN"}}}
+    "authorizer": {"claims": {"sub": "demo-citizen-2", "cognito:groups": "CITIZEN"}}}
 }
 ```
 
-**L7 – Another citizen views it → 403 `NOT_OWNER`**: L6 with `"sub": "demo-citizen-2"`.
+With `"sub": "demo-citizen-1"` the result is 200, with the position and the estimated wait.
 
-### 6.2 Agent at the counter – function `doura-test-queue`
+### 6.2 `doura-test-queue`
 
-**Q1 – Call the next ticket at counter C01 → 200** (keep the Display tab visible: it updates within a few seconds)
+**Q1 – Agent from another agency → 403 `WRONG_AGENCY`**
 
 ```json
 {
   "resource": "/agencies/{agency_id}/counters/{counter_id}/call-next",
   "httpMethod": "POST",
-  "pathParameters": {"agency_id": "AG-TUN-03", "counter_id": "C01"},
+  "pathParameters": {"agency_id": "AG-TUN-03", "counter_id": "C03"},
   "requestContext": {"requestId": "demo-Q1",
-    "authorizer": {"claims": {"sub": "demo-agent-tunis", "cognito:groups": "AGENT", "custom:agency_id": "AG-TUN-03"}}}
+    "authorizer": {"claims": {"sub": "demo-agent", "cognito:groups": "AGENT", "custom:agency_id": "AG-ARI-01"}}}
 }
 ```
 
-Expected: `200`, the oldest waiting ticket (A-001 after a seed) with status `CALLED` and `counter_id: C01`. **Copy its
-`ticket_id`.** If the queue is empty: `204` (see Preparation, step 3).
+| Event | Change from Q1 | Expected |
+|---|---|---|
+| Q2 | `"custom:agency_id": "AG-TUN-03"` | 200: the L1 ticket is `CALLED` at C03; the waiting-room screen updates |
+| Q3 | Q2 again | 204: the C03 queue is empty |
+| Q4 | `"counter_id": "C09"` with AG-TUN-03 | 404 `COUNTER_NOT_FOUND` |
+| Q5 | `"cognito:groups": "CITIZEN"` | 403 `FORBIDDEN` |
 
-**Q2 – Agent from another agency → 403 `WRONG_AGENCY`**: Q1 with `"custom:agency_id": "AG-ARI-01"`.
+### 6.3 `doura-test-tickets`: the agent closes the ticket
 
-**Q3 – Unknown counter → 404 `COUNTER_NOT_FOUND`**: Q1 with `"counter_id": "C09"`.
-
-### 6.3 The agent closes the ticket – function `doura-test-tickets`
-
-**T1 – Mark the called ticket as SERVED → 200, then an e-mail is sent**
+**T1 – SERVED → 200**
 
 ```json
 {
   "resource": "/tickets/{ticket_id}",
   "httpMethod": "PATCH",
-  "pathParameters": {"ticket_id": "PASTE_THE_TICKET_ID_FROM_Q1"},
+  "pathParameters": {"ticket_id": "PASTE_THE_TICKET_ID_FROM_L1"},
   "body": "{\"status\":\"SERVED\"}",
   "requestContext": {"requestId": "demo-T1",
-    "authorizer": {"claims": {"sub": "demo-agent-tunis", "cognito:groups": "AGENT", "custom:agency_id": "AG-TUN-03"}}}
+    "authorizer": {"claims": {"sub": "demo-agent", "cognito:groups": "AGENT", "custom:agency_id": "AG-TUN-03"}}}
 }
 ```
 
-Flow to explain: ticket updated → **DynamoDB Stream** → `doura-test-notifier` Lambda → **SNS** → e-mail
-"Doura - Ticket A-001 servi".
+T1 run again → 409 `INVALID_TRANSITION`: a served ticket cannot change status again.
 
-**T2 – Same event again → 409 `INVALID_TRANSITION`** (a SERVED ticket cannot be closed again).
+### 6.4 `doura-test-admin`
 
-**T3 – The citizen cancels their own ticket → 200 `CANCELLED`, then an e-mail is sent**
+**A1 – A manager tries to list staff accounts → 403**
 
 ```json
 {
-  "resource": "/tickets/{ticket_id}",
-  "httpMethod": "DELETE",
-  "pathParameters": {"ticket_id": "PASTE_THE_TICKET_ID_FROM_L1"},
-  "requestContext": {"requestId": "demo-T3",
-    "authorizer": {"claims": {"sub": "demo-citizen-1", "cognito:groups": "CITIZEN"}}}
+  "resource": "/admin/users",
+  "httpMethod": "GET",
+  "requestContext": {"requestId": "demo-A1",
+    "authorizer": {"claims": {"sub": "demo-manager", "cognito:groups": "MANAGER", "custom:agency_id": "AG-TUN-03"}}}
 }
 ```
 
-After the cancellation, the citizen can take a new ticket (L1 works again).
+With `"cognito:groups": "ADMIN"` the result is 200: the staff accounts, with role, agency and status. Citizens are
+never listed.
 
-### 6.4 Agency manager – function `doura-test-agencies`
-
-**M1 – Create service E → 201**
+**A2 – A manager adds a counter to another agency → 403**
 
 ```json
 {
-  "resource": "/agencies/{agency_id}/services",
+  "resource": "/agencies/{agency_id}/counters",
   "httpMethod": "POST",
-  "pathParameters": {"agency_id": "AG-TUN-03"},
-  "body": "{\"letter\":\"E\",\"code\":\"PERMIS_BATIR\",\"name\":\"Permis de batir (test)\",\"hours\":\"Lun-Ven 08:00-12:00\",\"required_documents\":[\"Carte d'identite\"],\"avg_service_min\":10}",
-  "requestContext": {"requestId": "demo-M1",
-    "authorizer": {"claims": {"sub": "demo-manager-tunis", "cognito:groups": "MANAGER", "custom:agency_id": "AG-TUN-03"}}}
+  "pathParameters": {"agency_id": "AG-ARI-01"},
+  "body": "{\"counter_id\":\"C09\",\"services\":[\"A\"]}",
+  "requestContext": {"requestId": "demo-A2",
+    "authorizer": {"claims": {"sub": "demo-manager", "cognito:groups": "MANAGER", "custom:agency_id": "AG-TUN-03"}}}
 }
 ```
 
-Running it again gives `409 SERVICE_EXISTS`. In the browser, `/agencies/AG-TUN-03/services` now lists service E.
-
-**M2 – Modify it → 200**: M1 with `"resource": "/agencies/{agency_id}/services/{letter}"`, `"httpMethod": "PUT"`,
-`"pathParameters": {"agency_id": "AG-TUN-03", "letter": "E"}` and `"body": "{\"avg_service_min\":15}"`.
-
-**M3 – Delete it → 204**: same as M2 with `"httpMethod": "DELETE"` and no `body`.
-
-**M4 – Delete service A while citizens are waiting → 409 `SERVICE_HAS_WAITING_TICKETS`**: M3 with `"letter": "A"`.
-
-**M5 – A citizen tries to create a service → 403**: M1 with `"cognito:groups": "CITIZEN"`.
-
-### 6.5 Other functions
-
-**`doura-test-health`, /me** (shows what the API receives from Cognito):
+### 6.5 `doura-test-health`: what the API receives from Cognito
 
 ```json
 {
@@ -268,150 +309,153 @@ Running it again gives `409 SERVICE_EXISTS`. In the browser, `/agencies/AG-TUN-0
 }
 ```
 
-**`doura-test-display`**: `{"queryStringParameters": {"agency_id": "AG-TUN-03"}}` returns 200 and the tickets called.
-
-**`doura-test-notifier`** (simulates a Stream record and sends a real e-mail):
-
-```json
-{
-  "Records": [{
-    "eventName": "MODIFY",
-    "dynamodb": {
-      "SequenceNumber": "1",
-      "OldImage": {"status": {"S": "CALLED"}},
-      "NewImage": {"status": {"S": "SERVED"}, "number": {"S": "A-001"}, "service": {"S": "A"},
-                   "counter_id": {"S": "C01"}, "agency_id": {"S": "AG-TUN-03"},
-                   "served_at": {"S": "2026-11-15T10:00:00Z"}}
-    }
-  }]
-}
-```
-
-Expected: `{"batchItemFailures": []}`, then an e-mail arrives.
-
 ---
 
-## 7. Testing Cognito with a real token (3 min)
+## 7. The real Cognito chain (3 min)
 
-In sections 5 and 6, Cognito was **skipped** (the API Gateway Test tab skips it, and the Lambda tests write the
-identity by hand). This section proves the **real** Cognito login and authorizer.
+Section 6 skipped Cognito on purpose. This section proves the real login and the authorizer.
 
-A **token** (Cognito *ID token*) is what a user receives after logging in. It is a signed text of the form
-`xxxxx.yyyyy.zzzzz` that contains their identity (`email`, `cognito:groups`, `custom:agency_id`) and is valid for
-**1 hour**.
-
-### 7.1 Show the users and their roles (Cognito console)
-
-1. **Cognito → User pools → `doura-test-users` → Users**: the fake accounts. Click `agent.tunis@doura.test`:
-   - **User attributes**: `email`, and `custom:agency_id = AG-TUN-03` (the agency this agent belongs to).
-   - **Group memberships**: `AGENT`.
-2. **Groups** tab: CITIZEN, AGENT, MANAGER and ADMIN, with the users in each.
-3. **App integration → App clients → `doura-test-web`**: the *Client ID* (`331gcuv5n14c4cc4ehardnpn47`) and the
-   allowed login flow `ALLOW_USER_PASSWORD_AUTH`.
-
-### 7.2 Get a token – the console way (CloudShell)
-
-The Cognito console has no "generate token" button (that would need the hosted login page, which is not set up for
-this project). The console way is **CloudShell**, the terminal built into the AWS console, already logged in to
-your account. It has nothing to do with VS Code.
-
-1. In the top bar of the AWS console, click the **CloudShell** icon (`>_`), and wait for the `$` prompt.
-2. Log in as the citizen (paste, then press Enter):
+1. Click the **CloudShell** icon (`>_`) in the console's top bar. It is a terminal inside the AWS console, already
+   signed in.
+2. Log in as the agent and keep the token:
 
    ```bash
-   aws cognito-idp initiate-auth --client-id 331gcuv5n14c4cc4ehardnpn47 --auth-flow USER_PASSWORD_AUTH \
-     --auth-parameters 'USERNAME=citoyen1@doura.test,PASSWORD=Doura#Demo2026' \
-     --query AuthenticationResult.IdToken --output text
+   API=https://303qdopf35.execute-api.us-east-1.amazonaws.com/v1
+   login() { aws cognito-idp initiate-auth --client-id 7cusujdg9h6rf5sajj60oogu6g --auth-flow USER_PASSWORD_AUTH \
+     --auth-parameters "USERNAME=$1,PASSWORD=Doura#Demo2026" --query AuthenticationResult.IdToken --output text; }
+   AGT=$(login agent.tunis@doura.test); CIT=$(login citoyen1@doura.test); echo $AGT
    ```
 
-   > **In the VS Code terminal (PowerShell)**, the `\` line breaks above do not work. Use one line instead:
-   >
-   > ```powershell
-   > $CIT = aws cognito-idp initiate-auth --client-id 331gcuv5n14c4cc4ehardnpn47 --auth-flow USER_PASSWORD_AUTH --auth-parameters "USERNAME=citoyen1@doura.test,PASSWORD=Doura#Demo2026" --query AuthenticationResult.IdToken --output text
-   > Invoke-RestMethod "https://5a7nlao48l.execute-api.us-east-1.amazonaws.com/v1/me" -Headers @{Authorization = $CIT}
-   > ```
-
-3. The long text displayed is the **token**. Select and copy it.
-4. *(Optional)* Show what is inside it, decoded, without sending it to any website:
+3. **API Gateway → `doura-test-api` → Authorizers → `doura-test-cognito` → Test authorizer.**
+   - Paste the token: 200, and the **claims** (`email`, `cognito:groups`, `custom:agency_id`). This is exactly the
+     block written by hand in section 6.
+   - Change one character of the token: **401**, because the signature no longer matches.
+4. Real calls through the whole chain:
 
    ```bash
-   TOKEN=<paste the token here>
-   echo $TOKEN | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
+   curl -s $API/me; echo                                                        # 401: no token
+   curl -s $API/me -H "Authorization: $AGT"; echo                               # 200: AGENT, AG-TUN-03
+   curl -s -X POST $API/agencies/AG-TUN-03/counters/C01/call-next -H "Authorization: $CIT"; echo   # 403: wrong role
+   curl -s -X POST $API/agencies/AG-TUN-03/counters/C01/call-next -H "Authorization: x.y.z"; echo  # 401: fake token
    ```
 
-   You will see `"cognito:groups":["CITIZEN"]`, `"email":"citoyen1@doura.test"` and `"exp"` (the expiry time).
+What this shows:
 
-### 7.3 Check the token in API Gateway (console, no command)
+| Response | Who blocks it | Why |
+|---|---|---|
+| **401** | Cognito, before any Lambda runs | missing or fake token |
+| **403** | the Lambda | valid token, wrong role or wrong agency |
 
-1. **API Gateway → `doura-test-api` → Authorizers → `doura-test-cognito`** → **Test authorizer**.
-2. In **Token value**, paste the token from step 7.2, then click **Test authorizer**.
-3. Result: **200** and the **claims** extracted by Cognito (`sub`, `email`, `cognito:groups`...). This is exactly
-   what API Gateway passes to the Lambda in `requestContext.authorizer.claims`, the block written by hand in
-   section 6.
-4. Change one character of the token and test again: **401 Unauthorized**, because the signature no longer matches.
+---
 
-### 7.4 Call the real API with the token – the command way (CloudShell)
+## 8. Load: the simulator (5 min, run from the repository)
 
-```bash
-API=https://5a7nlao48l.execute-api.us-east-1.amazonaws.com/v1
-CLIENT=331gcuv5n14c4cc4ehardnpn47
-login() { aws cognito-idp initiate-auth --client-id $CLIENT --auth-flow USER_PASSWORD_AUTH \
-  --auth-parameters "USERNAME=$1,PASSWORD=Doura#Demo2026" --query AuthenticationResult.IdToken --output text; }
+The simulator plays a sped-up day at the agencies so the screens and the dashboard move on their own. It also checks
+the system under concurrent load.
 
-CIT=$(login citoyen1@doura.test)
-AGT=$(login agent.tunis@doura.test)
-MGR=$(login manager.tunis@doura.test)
+- Agencies, services and counters are read from the API, so an agency created on the admin page is simulated
+  automatically.
+- Fictitious citizens (`sim.citoyen.<random>@doura.test`) and one virtual agent per counter get generated
+  passwords and never receive e-mails.
 
-curl -s $API/me; echo                                                                                      # 401, no token
-curl -s $API/me -H "Authorization: $CIT"; echo                                                             # 200: email, CITIZEN
-curl -s $API/me -H "Authorization: $AGT"; echo                                                             # 200: AGENT, AG-TUN-03
-curl -s -X POST $API/tickets -H "Authorization: $CIT" -d '{"agency_id":"AG-TUN-03","service":"B","cin":"11223344"}'; echo   # 201
-curl -s -X POST $API/agencies/AG-TUN-03/counters/C01/call-next -H "Authorization: $AGT"; echo              # 200, display updates
-curl -s -X POST $API/agencies/AG-TUN-03/counters/C01/call-next -H "Authorization: $CIT"; echo              # 403, a citizen is not an agent
-curl -s -X POST $API/agencies/AG-TUN-03/counters/C01/call-next -H "Authorization: xxx.yyy.zzz"; echo       # 401, fake token
+### 8.1 Before the demo
+
+```powershell
+$env:DOURA_SIM_TEAM_EMAILS = "you+sim@gmail.com,friend+sim@gmail.com"   # optional: real e-mails during the run
+$env:DOURA_SIM_TEAM_PASSWORD = "<a password>"
+python simulator/simulate.py --stage test setup --citizens 30
 ```
 
-What it proves: **401** without a token or with a fake token (Cognito blocks the call before the Lambda), **403**
-with a valid token but the wrong role (the Lambda blocks it), and **200/201** with the right role.
+Each team address receives one "Subscription Confirmation" e-mail to confirm.
 
-The same commands also work in the VS Code terminal (PowerShell: replace `curl` with `curl.exe`), or with
-`python scripts/try_api.py --stage test`, which runs the whole scenario with real tokens.
+### 8.2 During the demo
+
+1. Start the day: `python simulator/simulate.py --stage test run --minutes 10 --speed 20 --arrivals 6`.
+   Here 1 real minute stands for 20 simulated minutes.
+2. While it runs, show:
+   - the **waiting-room screen**: numbers are called at every counter;
+   - the **manager area**: close a counter, and its virtual agent stops within 30 seconds;
+   - a team phone: every 3 minutes a team account takes a ticket and then receives "C'est votre tour";
+   - the **CloudWatch dashboard** (section 9).
+3. At the end, a report is printed (and saved in `simulator/reports/`). It gives the tickets taken, called, served,
+   absent and cancelled, and the p50, p95 and maximum latency per route.
+4. Concurrency test: `python simulator/simulate.py --stage test burst --tickets 50 --workers 10 --callers 4`.
+   - It sends 50 ticket requests at the same time, then 4 counters call them in parallel.
+   - The report must show `numéros_en_double: []`, `numéros_manquants: []` and `appelés_deux_fois: []`.
+   - Result measured on 2026-12-22: 50 of 50 tickets created, no duplicate, no ticket called twice, p95 below 1.7 s.
+   - It only uses a service whose queues are empty, so no real citizen's ticket is ever called.
+
+> Leave `run` stopped while someone tests the agent page by hand: virtual agents also call tickets that are already
+> waiting.
+
+After the demo: `python simulator/simulate.py --stage test cleanup` deletes the `sim.*` accounts. Add `--team` to
+also remove the team accounts and their subscriptions.
 
 ---
 
-## 8. Proof in the console (2 min)
+## 9. Supervision in CloudWatch (4 min)
 
-1. **DynamoDB → `doura-test-tickets` → Explore items**: the ticket from L1 (`WAITING`, then `CANCELLED`), the ticket
-   from Q1 (`CALLED`, then `SERVED`, with `served_at`), and `cin_hash` only.
-2. **CloudWatch → Log groups → `/aws/lambda/doura-test-tickets`**: JSON logs `ticket_created` and `ticket_closed`.
-   The CIN never appears (sensitive fields are masked).
-3. **`/aws/lambda/doura-test-notifier`**: `notification_sent`.
-4. **CloudWatch → Alarms**: one `doura-test-<function>-errors` alarm per Lambda.
-5. **Mailbox**: the "Ticket ... servi" and "Ticket ... annule" e-mails.
+Open the dashboard **`doura-test-supervision`** and set the time range to *1 h*.
+
+| Widget | What to say |
+|---|---|
+| Tickets sur la période / Tickets par 5 minutes | business metrics: taken, called, served, absent, cancelled |
+| Attente et durée au guichet | wait before the call (`WaitMinutes`) and time at the counter (`ServiceMinutes`) |
+| Tickets pris / attente moyenne **par agence** | the same metrics split by agency |
+| Erreurs et durée p95 des Lambdas | technical health of each function |
+| API : requêtes et erreurs | request count, 4XX (refused by the rules, as expected), 5XX, p95 latency |
+| État des alarmes | the 9 alarms at a glance |
+| Dernières erreurs | a Logs Insights query over every Lambda |
+
+Then show the details behind the widgets:
+
+1. **How the metrics are published:** the Lambdas write the business metrics into their logs in **EMF** format.
+   CloudWatch turns those log lines into metrics, so no network call is needed from the private subnet. Open
+   CloudWatch → Metrics → All metrics → **Doura/test**.
+2. **Alarms:** CloudWatch → Alarms.
+   - `doura-test-<function>-errors`: one per Lambda, triggered by 1 error in 5 minutes.
+   - `doura-test-api-5xx`: 5 server errors in 5 minutes.
+   - `doura-test-wait-high`: average wait above 30 minutes for 15 minutes.
+   - All of them notify the team through the SNS topic `doura-test-alerts`.
+3. **Logs:** Log groups → `/aws/lambda/doura-test-tickets`.
+   - Structured JSON events: `ticket_created`, `ticket_closed`, `notification_sent`.
+   - The ID number never appears.
+   - Retention is 14 days.
 
 ---
 
-## 9. Suggested order for the instructor (about 15 min)
+## 10. After the demo
 
-1. Architecture tour (section 4): data model, Cognito, routes, triggers.
-2. Public API in the browser, then a 401 without a token (section 5).
-3. API Gateway Test tab: show the Lambda integration in the logs (section 5).
-4. Citizen story: L1, L1-bis, L3, L5, L6, L7.
-5. Agent story: Q1 (Display tab updates), Q2, T1 (e-mail arrives), T2.
-6. Citizen cancels: T3 (e-mail).
-7. Manager story: M1, M2, M3, M4.
-8. Real Cognito: users and groups, a token from CloudShell, Test authorizer, real calls (section 7).
-9. Proof: DynamoDB items, CloudWatch logs, alarms (section 8).
+1. Run `python simulator/simulate.py --stage test cleanup`, if the simulator was used.
+2. Optionally delete the demo citizen's account in Cognito and their subscription in SNS.
+3. Stop the Learner Lab. The resources are kept, but serverless costs nothing while idle.
 
-## 10. Troubleshooting
+---
+
+## 11. Running order (about 30 minutes)
+
+| # | Part | Section | Time |
+|---|---|---|---|
+| 1 | Architecture tour in the console | 3 | 4 min |
+| 2 | Citizen takes a ticket, agent calls, e-mails arrive, screen updates | 4.2–4.3 | 5 min |
+| 3 | Manager, then administrator | 4.4–4.5 | 5 min |
+| 4 | Public API and error format | 5 | 2 min |
+| 5 | Security rules in the Lambda console | 6 | 4 min |
+| 6 | Real Cognito chain | 7 | 3 min |
+| 7 | Simulator, then the dashboard while it runs | 8–9 | 7 min |
+
+If time is short, keep parts 1, 2, 5 and 7.
+
+## 12. Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| Display page shows no ticket | Normal if nobody was called yet: it only shows CALLED tickets. Run Q1. Also check the URL ends with `?agency=AG-TUN-03`. |
-| Test authorizer returns 401 with a fresh token | Paste the **IdToken** (not the AccessToken), with no extra spaces or line breaks. Tokens expire after 1 hour. |
-| Q1 returns 204 | No waiting ticket today. Run L1 and L2 again, or run the seed (Preparation, step 3). |
-| L1 returns 409 at the start | This citizen already has an active ticket today. Change `sub` and `cin`, or cancel it with T3. |
-| No e-mail | Confirm the SNS subscription (Preparation, step 2), and check your spam folder. |
-| T1 returns 409 | The ticket is not `CALLED`. Use the `ticket_id` returned by Q1. |
-| CloudShell `NotAuthorizedException` | Wrong password for the test users (default: `Doura#Demo2026`, unless `DOURA_TEST_PASSWORD` was set at deploy time). |
-| Expired session / `ExpiredToken` | Restart the Learner Lab and reopen the console. |
+| The agent clicks *Appeler* and nothing is waiting (204) | There are no tickets today: run the seed (section 2), or take a ticket as the citizen first. |
+| The citizen's ticket is not called | Seed tickets that are older are called first. Click *Appeler* again, or use a service with an empty queue (B, C or D). |
+| No ticket e-mail | The SNS subscription is not *Confirmed* (section 2), or check the spam folder. The Lambda test events of section 6 never send e-mails, because their `sub` is fictitious. |
+| `TICKET_ALREADY_ACTIVE` | This ID number already has an active ticket for this service today. Use another number or cancel the ticket. |
+| "Session expirée" on the website | Tokens last 1 hour. Log in again. |
+| CloudShell `NotAuthorizedException` | Wrong password for the staff accounts: `Doura#Demo2026`, unless `DOURA_TEST_PASSWORD` was set at deploy time. |
+| The dashboard is empty | Its metrics appear after the first ticket of the period. Widen the time range, or start the simulator. |
+| Simulator: `429` in the report | The Learner Lab caps the number of Lambdas running at once. Lower `--workers`. |
+| `ExpiredToken` / console logged out | The lab session ended: restart the Learner Lab, and refresh the credentials before using the simulator. |
