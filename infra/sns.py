@@ -6,13 +6,21 @@ Sorties : ticket_topic_arn, alerts_topic_arn.
 IMPORTANT pour la démo : un abonnement e-mail reste "PendingConfirmation" tant que le lien
 reçu par e-mail n'a pas été cliqué. Confirmer AVANT la Sprint Review.
 
-Adresse de démo : variable d'environnement DOURA_DEMO_EMAIL (ex. une boîte Gmail de l'équipe).
+Adresse de démo : variable d'environnement DOURA_DEMO_EMAIL (ex. une boîte Gmail de l'équipe) ; elle reçoit
+TOUS les e-mails de tickets et les alertes.
+Équipe de supervision : DOURA_ALERT_EMAILS (adresses séparées par des virgules), abonnées au seul topic alerts
+(alarmes CloudWatch, infra/alarms.py). Aucune adresse n'est écrite dans le code.
 """
 import os
 
 import common
 
 DEMO_EMAIL = os.environ.get("DOURA_DEMO_EMAIL")
+
+
+def alert_emails() -> list:
+    raw = os.environ.get("DOURA_ALERT_EMAILS", "")
+    return sorted({e.strip().lower() for e in raw.split(",") if "@" in e})
 
 
 def deploy(ctx: dict) -> dict:
@@ -24,7 +32,11 @@ def deploy(ctx: dict) -> dict:
         _ensure_email_subscription(sns, ticket_topic, DEMO_EMAIL)
         _ensure_email_subscription(sns, alerts_topic, DEMO_EMAIL)
     else:
-        common.log("sns", "DOURA_DEMO_EMAIL non défini : aucun abonnement e-mail créé")
+        common.log("sns", "DOURA_DEMO_EMAIL non défini : aucun abonnement e-mail de démo")
+    for email in alert_emails():
+        _ensure_email_subscription(sns, alerts_topic, email)
+    if not alert_emails():
+        common.log("sns", "DOURA_ALERT_EMAILS non défini : personne n'est abonné aux alertes")
 
     return {"ticket_topic_arn": ticket_topic, "alerts_topic_arn": alerts_topic}
 

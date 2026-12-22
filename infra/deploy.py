@@ -20,6 +20,7 @@ import cognito       # Houssem
 import lambdas       # Houssem
 import api           # Houssem
 import alarms        # Houssem Eddine
+import dashboard     # Houssem Eddine
 import seed_data     # Mouhamed
 import smoke_test    # Houssem Eddine
 
@@ -33,7 +34,8 @@ STEPS = [
     ("lambdas", lambdas.deploy),          # fonctions   (besoin : network, dynamodb, sns)
     ("cognito_triggers", cognito.attach_triggers),  # inscription citoyen (besoin : cognito, lambdas)
     ("api", api.deploy),                  # URL de l'API (besoin : lambdas, cognito)
-    ("alarms", alarms.deploy),            # alarmes     (besoin : lambdas, sns)
+    ("alarms", alarms.deploy),            # alarmes     (besoin : lambdas, sns, api)
+    ("dashboard", dashboard.deploy),      # supervision (besoin : lambdas, api, alarms)
     ("site_cfg", s3_site.upload_config),  # config.js   (besoin : api, cognito)
     ("seed", seed_data.deploy),           # données fictives (besoin : dynamodb)
     ("smoke", smoke_test.run),            # vérification finale
@@ -75,9 +77,10 @@ def run(ctx: dict, only=None, skip=frozenset()) -> None:
         common.log(step, f"OK ({time.time() - t0:.0f} s)")
 
     common.log("done", f"terminé en {time.time() - started:.0f} s")
-    for key, label in (("site_url", "Site"), ("display_url", "Écran"), ("api_url", "API")):
+    for key, label in (("site_url", "Site"), ("display_url", "Écran"), ("api_url", "API"),
+                       ("dashboard_url", "Supervision")):
         if key in ctx["outputs"]:
-            print(f"{label:<6}: {ctx['outputs'][key]}")
+            print(f"{label:<11}: {ctx['outputs'][key]}")
 
 
 if __name__ == "__main__":

@@ -95,7 +95,14 @@ def test_full_deployment_is_idempotent(learner_lab):
     assert pool["Policies"]["PasswordPolicy"]["MinimumLength"] == 8
 
     alarms = s.client("cloudwatch").describe_alarms(AlarmNamePrefix="doura-demo-")["MetricAlarms"]
-    assert len(alarms) == 7
+    assert len(alarms) == 9  # 7 Lambdas + api-5xx + wait-high
+    assert {"doura-demo-api-5xx", "doura-demo-wait-high"} <= {a["AlarmName"] for a in alarms}
+
+    cw = s.client("cloudwatch")
+    assert [d["DashboardName"] for d in cw.list_dashboards()["DashboardEntries"]] == ["doura-demo-supervision"]
+    assert first["outputs"]["dashboard_url"].endswith("#dashboards/dashboard/doura-demo-supervision")
+    groups = s.client("logs").describe_log_groups(logGroupNamePrefix="/aws/lambda/doura-demo-")["logGroups"]
+    assert len(groups) == 7 and all(g.get("retentionInDays") == 14 for g in groups)
 
     objects = [o["Key"] for o in s.client("s3").list_objects_v2(Bucket=first["outputs"]["site_bucket"])["Contents"]]
     assert "index.html" in objects and "display/index.html" in objects and "shared/config.js" in objects

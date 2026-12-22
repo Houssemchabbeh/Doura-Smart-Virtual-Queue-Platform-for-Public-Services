@@ -20,7 +20,7 @@ Plateforme 100 % serverless sur AWS, déployée entièrement par du code Python 
 | **DynamoDB** | Tables `agencies`, `tickets`, `control` ; compteurs atomiques et écritures conditionnelles |
 | **VPC** | Sous-réseau privé sans NAT ; endpoints DynamoDB, S3 (passerelle) et SNS (interface) |
 | **SNS** | E-mails au citoyen propriétaire du ticket (filtre par utilisateur) |
-| **CloudWatch** | Journaux JSON sans données personnelles, une alarme d'erreurs par Lambda |
+| **CloudWatch** | Tableau de bord de supervision, métriques métier (EMF), journaux JSON sans données personnelles (14 jours), 9 alarmes |
 
 Contraintes AWS Academy Learner Lab respectées : région `us-east-1`, rôle `LabRole` uniquement (aucun rôle IAM
 créé), une seule zone de disponibilité. Détail technique de l'API et du modèle de données : [docs/livrable3.md](docs/livrable3.md).
@@ -59,7 +59,9 @@ créé), une seule zone de disponibilité. Détail technique de l'API et du mod�
    python infra/deploy.py --stage demo --only seed                       # remettre la file de démo à zéro (en début de journée)
    ```
    Variables facultatives : `DOURA_TEST_PASSWORD` (mot de passe des comptes de démo, valeur par défaut dans
-   `infra/cognito.py`), `DOURA_DEMO_EMAIL` (boîte de l'équipe abonnée aux alertes CloudWatch).
+   `infra/cognito.py`), `DOURA_ALERT_EMAILS` (adresses de l'équipe séparées par des virgules, abonnées aux seules
+   alertes CloudWatch : chacun confirme l'e-mail « AWS Notification »), `DOURA_DEMO_EMAIL` (boîte de démo qui
+   reçoit tous les e-mails de tickets et les alertes).
 
 5. **Vérifier**
    ```bash
@@ -121,6 +123,9 @@ vérifier les courriers indésirables ; ne pas cliquer sur *Unsubscribe* dans le
 | 9 | Administrateur | Administration → *Nouvelle agence*, puis un service et un guichet | L'agence apparaît sur l'accueil et chez le citoyen |
 | 10 | Administrateur | Onglet *Personnel* → *Nouveau compte* (agent de la nouvelle agence) | Mot de passe provisoire affiché ; à la première connexion, l'agent choisit son propre mot de passe |
 
+Supervision : l'URL **Supervision** affichée par le déploiement ouvre le tableau de bord CloudWatch (console AWS
+du Learner Lab) ; les compteurs du scénario y apparaissent en 1 à 3 minutes.
+
 Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` sans CIN), CloudWatch Logs
 (`/aws/lambda/doura-demo-*` : événements `ticket_created`, `ticket_called`, `notification_sent`).
 
@@ -143,12 +148,15 @@ Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` 
 - **Écran public** de la salle d'attente : derniers appels et nombre en attente, actualisé toutes les 5 s.
 - **Notifications e-mail** personnelles (appel, service, absence, annulation), envoyées uniquement au propriétaire.
 - **Données personnelles** : CIN haché (HMAC-SHA256), jamais renvoyé ni journalisé ; Lambdas en sous-réseau privé.
-- **Qualité** : 85 tests automatiques (pytest + moto), flake8, intégration continue GitHub Actions.
+- **Supervision CloudWatch** : tableau de bord `doura-<stage>-supervision` (tickets pris, appelés, servis, absents,
+  annulés ; attente moyenne et maximale ; durée au guichet ; par agence ; erreurs et durée des Lambdas ; trafic et
+  erreurs de l'API ; état des alarmes ; dernières erreurs des journaux). Métriques métier publiées au format EMF
+  (sans appel réseau depuis le sous-réseau privé). Alarmes : erreurs de chaque Lambda, erreurs 5XX de l'API,
+  attente moyenne supérieure à 30 minutes ; alertes e-mail à l'équipe (`DOURA_ALERT_EMAILS`).
+- **Qualité** : 90 tests automatiques (pytest + moto), flake8, intégration continue GitHub Actions.
 
 ## Fonctionnalités à réaliser
 
-- **Supervision CloudWatch** : tableau de bord (tickets par jour, temps d'attente, erreurs) et abonnement
-  de l'équipe aux alarmes.
 - **Simulateur de charge** (`simulator/`) : génération de citoyens et d'agents fictifs pour animer la démo
   et mesurer les performances.
 - **Ouverture / fermeture des guichets** par l'agent lui-même (aujourd'hui : responsable ou administrateur).
@@ -160,7 +168,7 @@ Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` 
 ## Structure du dépôt
 
 ```
-backend/common/       modules partagés : réponses HTTP, validation, notifications
+backend/common/       modules partagés : réponses HTTP, validation, notifications, métriques
 backend/functions/    une Lambda par dossier (handler.py)
 frontend/             site statique : accueil, connexion, inscription, citoyen, agent, responsable, admin, display
 infra/                déploiement Boto3 (deploy.py + un module par service)
