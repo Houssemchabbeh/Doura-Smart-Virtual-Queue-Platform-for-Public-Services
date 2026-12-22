@@ -54,7 +54,7 @@ def test_full_deployment_is_idempotent(learner_lab):
 
     lam = s.client("lambda")
     functions = sorted(f["FunctionName"] for f in lam.list_functions()["Functions"])
-    assert functions == ["doura-demo-agencies", "doura-demo-display", "doura-demo-health",
+    assert functions == ["doura-demo-admin", "doura-demo-agencies", "doura-demo-display", "doura-demo-health",
                          "doura-demo-queue", "doura-demo-signup", "doura-demo-tickets"]
     tickets_env = lam.get_function_configuration(FunctionName="doura-demo-tickets")["Environment"]["Variables"]
     assert len(tickets_env["CIN_SALT"]) == 64
@@ -70,13 +70,19 @@ def test_full_deployment_is_idempotent(learner_lab):
     apis = [a for a in s.client("apigateway").get_rest_apis()["items"] if a["name"] == "doura-demo-api"]
     assert len(apis) == 1
     paths = sorted(r["path"] for r in s.client("apigateway").get_resources(restApiId=apis[0]["id"])["items"])
-    assert paths == ["/", "/agencies", "/agencies/{agency_id}", "/agencies/{agency_id}/counters",
+    assert paths == ["/", "/admin", "/admin/users", "/admin/users/{username}",
+                     "/agencies", "/agencies/{agency_id}", "/agencies/{agency_id}/counters",
                      "/agencies/{agency_id}/counters/{counter_id}", "/agencies/{agency_id}/counters/{counter_id}/call-next",
                      "/agencies/{agency_id}/services", "/agencies/{agency_id}/services/{letter}",
                      "/display", "/health", "/me", "/tickets", "/tickets/{ticket_id}"]
     by_path = {r["path"]: r for r in s.client("apigateway").get_resources(restApiId=apis[0]["id"])["items"]}
     assert sorted(by_path["/tickets/{ticket_id}"]["resourceMethods"]) == ["DELETE", "GET", "OPTIONS", "PATCH"]
     assert sorted(by_path["/agencies/{agency_id}/services"]["resourceMethods"]) == ["GET", "OPTIONS", "POST"]
+    assert sorted(by_path["/agencies/{agency_id}"]["resourceMethods"]) == ["DELETE", "GET", "OPTIONS", "PUT"]
+    assert sorted(by_path["/admin/users/{username}"]["resourceMethods"]) == ["DELETE", "OPTIONS", "PATCH"]
+    admin_env = lam.get_function_configuration(FunctionName="doura-demo-admin")["Environment"]["Variables"]
+    assert admin_env["USER_POOL_ID"] == first["outputs"]["user_pool_id"]
+    assert not lam.get_function_configuration(FunctionName="doura-demo-admin").get("VpcConfig", {}).get("SubnetIds")
 
     cip = s.client("cognito-idp")
     pools = [p for p in cip.list_user_pools(MaxResults=60)["UserPools"] if p["Name"] == "doura-demo-users"]
@@ -89,7 +95,7 @@ def test_full_deployment_is_idempotent(learner_lab):
     assert pool["Policies"]["PasswordPolicy"]["MinimumLength"] == 8
 
     alarms = s.client("cloudwatch").describe_alarms(AlarmNamePrefix="doura-demo-")["MetricAlarms"]
-    assert len(alarms) == 6
+    assert len(alarms) == 7
 
     objects = [o["Key"] for o in s.client("s3").list_objects_v2(Bucket=first["outputs"]["site_bucket"])["Contents"]]
     assert "index.html" in objects and "display/index.html" in objects and "shared/config.js" in objects

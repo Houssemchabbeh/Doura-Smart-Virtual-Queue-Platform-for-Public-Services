@@ -113,6 +113,14 @@ def require_agency(user: dict, agency_id: str) -> None:
         raise ApiError(403, "WRONG_AGENCY", "Vous n'êtes pas rattaché à cette agence.")
 
 
+def require_agency_staff(event: dict, agency_id: str, *roles: str) -> dict:
+    """Rôle `roles` rattaché à l'agence, ou administrateur (toutes les agences) ; renvoie les claims."""
+    user = require_role(event, "ADMIN", *roles)
+    if "ADMIN" not in groups(event):
+        require_agency(user, agency_id)
+    return user
+
+
 def dispatch(event: dict, context, routes: dict) -> dict:
     """Aiguille (resource, méthode) vers sa fonction et convertit toute erreur au format unique.
 

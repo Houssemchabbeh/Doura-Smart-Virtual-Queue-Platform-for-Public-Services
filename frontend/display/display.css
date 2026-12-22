@@ -1,67 +1,90 @@
-/* Écran d'affichage public : lisible à plusieurs mètres - Responsable : Adem */
+/* Écran d'affichage public : lisible à plusieurs mètres, sur un téléviseur - Responsable : Adem.
+   Même identité que le site (Archivo en chasse large), fond bleu nuit et numéro appelé en ambre. */
 :root {
-  --bg: #101614;
-  --panel: #18211e;
-  --ink: #f4f3ee;
-  --muted: #9fb0a8;
-  --accent: #34d399;
-  --line: #2a3530;
+  --nuit: #0e1a33;
+  --nuit-2: #16264a;
+  --nuit-3: #20345f;
+  --ink: #f3f5f9;
+  --muted: #9aa8c2;
+  --signal: #f2b200;
+  --font: "Archivo", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--nuit);
   color: var(--ink);
-  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 2vh 4vw;
-  border-bottom: 1px solid var(--line);
-}
-.brand { font-size: 2.2vw; font-weight: 700; letter-spacing: 0.05em; }
-.agency { font-size: 1.6vw; color: var(--muted); }
-.clock { font-size: 3vw; font-variant-numeric: tabular-nums; }
-main { flex: 1; display: grid; grid-template-columns: 1.2fr 1fr; gap: 3vw; padding: 3vh 4vw; }
-.label { font-size: 1.4vw; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
-.current { background: var(--panel); border-radius: 16px; padding: 3vh 3vw; display: flex; flex-direction: column; justify-content: center; }
-.current-row { display: flex; align-items: center; justify-content: space-between; gap: 3vw; flex-wrap: wrap; }
-.current-number { font-size: 9vw; font-weight: 800; color: var(--accent); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.counter-big { font-size: 6vw; font-weight: 700; line-height: 1; white-space: nowrap; }
-.flash { animation: flash 1s ease-in-out 3; }
-@keyframes flash { 50% { opacity: 0.25; } }
-.history table { width: 100%; border-collapse: collapse; margin-top: 1.5vh; font-size: 2vw; }
-.history th { text-align: left; color: var(--muted); font-weight: 500; font-size: 1.2vw; padding: 1vh 0.5vw; border-bottom: 1px solid var(--line); }
-.history td:not(:nth-child(2)) { white-space: nowrap; }
-.history td { padding: 1.4vh 0.5vw; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-.current-service { margin-top: 2vh; font-size: 1.8vw; color: var(--muted); }
-.history td.empty { color: var(--muted); font-size: 1.4vw; }
-.badge { display: inline-block; vertical-align: middle; margin-left: 1vw; padding: 0.3em 0.8em; border-radius: 999px;
-  background: #3b2f0b; color: #fcd34d; font-size: 0.9vw; font-weight: 600; letter-spacing: 0.04em; }
-.badge[hidden] { display: none; }
-.footer { color: var(--muted); font-size: 1vw; border-top: 1px solid var(--line); }
+[hidden] { display: none !important; }
+
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 2.4vh 4vw; }
+.brand-block { display: flex; align-items: baseline; gap: 1.6vw; min-width: 0; }
+.brand { font-size: 2.2vw; font-weight: 850; font-stretch: 125%; letter-spacing: -0.02em; }
+.agency { font-size: 1.7vw; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clock { font-size: 3vw; font-weight: 700; font-stretch: 115%; }
+.badge { align-self: center; padding: 0.3em 0.9em; border-radius: 999px; background: var(--nuit-3); color: var(--signal);
+  font-size: 1vw; font-weight: 650; }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr; gap: 3vw; padding: 1vh 4vw 3vh; }
+.label { font-size: 1.5vw; color: var(--muted); font-weight: 500; }
+
+.current { background: var(--nuit-2); border-radius: 2vw; padding: 4vh 3.5vw; display: flex; flex-direction: column; justify-content: center; }
+.current-number { font-size: 12.5vw; font-weight: 850; font-stretch: 125%; letter-spacing: -0.03em; color: var(--signal);
+  line-height: 0.95; white-space: nowrap; margin: 1vh 0 2.5vh; }
+.current-to { display: flex; align-items: baseline; gap: 1.6vw; }
+.current-to .label { font-size: 2.2vw; }
+.counter-big { font-size: 6vw; font-weight: 850; font-stretch: 125%; line-height: 1; }
+.current-service { margin-top: 2.5vh; font-size: 2vw; color: var(--muted); min-height: 1.3em; }
+.flash { animation: flash 0.8s ease-in-out 3; }
+@keyframes flash { 50% { opacity: 0.2; } }
+
+.side { display: flex; flex-direction: column; min-height: 0; }
+.history { list-style: none; margin: 1.6vh 0 0; padding: 0; }
+.history li { display: grid; grid-template-columns: 1fr auto auto; gap: 2vw; align-items: baseline; padding: 1.6vh 0;
+  border-bottom: 1px solid var(--nuit-3); }
+.history .n { font-size: 3.2vw; font-weight: 800; font-stretch: 122%; }
+.history .c { font-size: 2.2vw; font-weight: 700; font-stretch: 115%; }
+.history .c small { font-size: 1.2vw; color: var(--muted); font-weight: 500; font-stretch: 100%; margin-right: 0.4em; }
+.history .t { font-size: 1.4vw; color: var(--muted); }
+.history .empty { display: block; color: var(--muted); font-size: 1.6vw; border: 0; }
+
+.waiting-label { margin-top: 4vh; }
+.waiting { list-style: none; margin: 1.4vh 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8vh; overflow: hidden; }
+.waiting li { background: var(--nuit-2); border-radius: 1vw; padding: 1.1vh 1.4vw; display: grid; grid-template-columns: auto 1fr auto;
+  gap: 1vw; align-items: center; }
+.waiting .l { font-size: 1.8vw; font-weight: 850; font-stretch: 125%; color: var(--signal); }
+.waiting .s { font-size: 1.5vw; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.waiting .w { font-size: 2.2vw; font-weight: 800; font-stretch: 120%; }
+
+.footer { color: var(--muted); font-size: 1vw; }
 .status-text { padding: 1.2vh 4vw; }
-.status-text.error { color: #fca5a5; }
-.refresh-bar { height: 4px; background: var(--line); }
-.refresh-bar span { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; }
+.status-text.error { color: #ffb4a8; }
+.refresh-bar { height: 3px; background: var(--nuit-2); }
+.refresh-bar span { display: block; height: 100%; width: 100%; background: var(--nuit-3); transform-origin: left; }
 @keyframes countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
 @media (max-width: 800px) {
+  body { overflow: auto; }
   main { grid-template-columns: 1fr; }
   .brand, .clock { font-size: 6vw; }
-  .agency, .label, .footer, .current-service { font-size: 3.5vw; }
+  .agency { font-size: 3.6vw; }
   .badge { font-size: 2.6vw; }
-  .current-number { font-size: 20vw; }
+  .label, .current-to .label { font-size: 3.8vw; }
+  .current-number { font-size: 24vw; }
   .counter-big { font-size: 14vw; }
-  .history table { font-size: 4.5vw; }
-  .history th { font-size: 3vw; }
+  .current-service { font-size: 4vw; }
+  .history .n { font-size: 7vw; }
+  .history .c { font-size: 5vw; }
+  .history .c small, .history .t, .waiting .s { font-size: 3.2vw; }
+  .waiting .l, .waiting .w { font-size: 5vw; }
+  .footer { font-size: 3vw; }
 }
-.waiting-label { margin-top: 3vh; }
-.waiting-label[hidden] { display: none; }
-.waiting { display: flex; flex-wrap: wrap; gap: 1vw; margin-top: 1.2vh; }
-.waiting .chip { background: var(--panel); border-radius: 10px; padding: 0.8vh 1.2vw; font-size: 1.8vw; font-variant-numeric: tabular-nums; }
-.waiting .chip strong { color: var(--accent); margin-right: 0.3em; }
+@media (prefers-reduced-motion: reduce) {
+  .flash, .refresh-bar span { animation: none !important; }
+}

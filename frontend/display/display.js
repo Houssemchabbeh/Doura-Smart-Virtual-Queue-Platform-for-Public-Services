@@ -1,5 +1,5 @@
 // Écran d'affichage public : interroge GET /display toutes les N secondes (5 par défaut).
-// Page publique : aucune authentification. Mode démo hors ligne : ?demo=1 (voir demo.js).
+// Page publique : aucune authentification. Mode hors ligne : ?demo=1 (voir demo.js).
 // Responsable : Adem.
 (function () {
   "use strict";
@@ -12,9 +12,10 @@
   var refreshSeconds = (cfg && cfg.refreshSeconds) || 5;
   var LIMIT = 5;  // les 5 derniers tickets appelés
   var lastShown = null;
+  var failures = 0;
 
-  // Codes de service (infra/seed_data.py) -> libellés lisibles pour le public.
-  var SERVICE_NAMES = {
+  // Libellés de secours ; les noms à jour viennent de la réponse (liste « waiting »).
+  var serviceNames = {
     LEGALISATION: "Légalisation de signature",
     ETAT_CIVIL: "Extrait d'état civil",
     PAIEMENT: "Paiement de factures et taxes",
@@ -22,6 +23,13 @@
   };
 
   function pad(n) { return String(n).padStart(2, "0"); }
+
+  function node(tag, className, text) {
+    var n = document.createElement(tag);
+    if (className) { n.className = className; }
+    if (text !== undefined) { n.textContent = text; }
+    return n;
+  }
 
   function setStatus(text, isError) {
     statusEl.textContent = text;
@@ -48,58 +56,55 @@
   }
 
   function render(data) {
-    document.getElementById("agency-name").textContent = data.agency_name || data.agency_id;
+    var name = data.agency_name || data.agency_id;
+    document.getElementById("agency-name").textContent = name;
+    document.title = "Doura · " + name;
+    (data.waiting || []).forEach(function (w) { if (w.service && w.name) { serviceNames[w.service] = w.name; } });
+
     var called = (data.called || []).slice(0, LIMIT);
     var current = called[0];
     var numberEl = document.getElementById("current-number");
     numberEl.textContent = current ? current.number : "—";
     document.getElementById("current-counter").textContent = current ? (current.counter_id || "—") : "—";
-    document.getElementById("current-service").textContent = current ? (SERVICE_NAMES[current.service] || current.service || "") : "";
+    document.getElementById("current-service").textContent = current ? (serviceNames[current.service] || current.service || "") :
+      "Aucun ticket appelé pour l'instant.";
 
     // Nouvel appel : faire clignoter le numéro pour attirer l'attention.
     var key = current ? current.number + "|" + current.called_at : null;
     if (key && key !== lastShown) {
-      numberEl.classList.remove("flash");
-      void numberEl.offsetWidth;  // relance l'animation
-      numberEl.classList.add("flash");
+      if (lastShown !== null) {
+        numberEl.classList.remove("flash");
+        void numberEl.offsetWidth;  // relance l'animation
+        numberEl.classList.add("flash");
+      }
       lastShown = key;
     }
 
-    var tbody = document.getElementById("history");
-    tbody.textContent = "";
-    if (called.length <= 1) {
-      var empty = document.createElement("tr");
-      var td = document.createElement("td");
-      td.colSpan = 4;
-      td.className = "empty";
-      td.textContent = "Aucun appel précédent.";
-      empty.appendChild(td);
-      tbody.appendChild(empty);
-    }
-    // Nombre de personnes en attente par service (absent en mode démo hors ligne).
+    var list = document.getElementById("history");
+    list.textContent = "";
+    if (called.length <= 1) { list.appendChild(node("li", "empty", "Aucun appel précédent.")); }
+    called.slice(1).forEach(function (t) {
+      var li = node("li");
+      li.appendChild(node("span", "n", t.number));
+      var c = node("span", "c");
+      c.appendChild(node("small", "", "guichet"));
+      c.appendChild(document.createTextNode(t.counter_id || "—"));
+      li.appendChild(c);
+      li.appendChild(node("span", "t", timeOf(t.called_at)));
+      list.appendChild(li);
+    });
+
+    // Nombre de personnes en attente par service.
     var waitingEl = document.getElementById("waiting");
     waitingEl.textContent = "";
     (data.waiting || []).forEach(function (w) {
-      var chip = document.createElement("span");
-      chip.className = "chip";
-      var letter = document.createElement("strong");
-      letter.textContent = w.letter;
-      chip.appendChild(letter);
-      chip.appendChild(document.createTextNode(" " + w.waiting));
-      chip.title = w.name || w.service;
-      waitingEl.appendChild(chip);
+      var li = node("li");
+      li.appendChild(node("span", "l", w.letter));
+      li.appendChild(node("span", "s", w.name || w.service));
+      li.appendChild(node("span", "w", String(w.waiting)));
+      waitingEl.appendChild(li);
     });
-    waitingEl.parentNode.querySelector(".waiting-label").hidden = !(data.waiting && data.waiting.length);
-
-    called.slice(1).forEach(function (t) {
-      var tr = document.createElement("tr");
-      [t.number, SERVICE_NAMES[t.service] || t.service || "", t.counter_id || "—", timeOf(t.called_at)].forEach(function (v) {
-        var cell = document.createElement("td");
-        cell.textContent = v;
-        tr.appendChild(cell);
-      });
-      tbody.appendChild(tr);
-    });
+    document.getElementById("waiting-label").hidden = !(data.waiting && data.waiting.length);
   }
 
   function fetchApi(agency) {
@@ -109,7 +114,9 @@
       })
       .then(function (res) {
         if (!res.ok) {
-          throw new Error(res.body && res.body.error ? res.body.error.message : "HTTP " + res.status);
+          var err = new Error(res.body && res.body.error ? res.body.error.message : "HTTP " + res.status);
+          err.status = res.status;
+          throw err;
         }
         return res.body;
       });
@@ -120,11 +127,19 @@
     var source = demoMode ? window.DOURA_DEMO.fetchDisplay(agency) : fetchApi(agency);
     source
       .then(function (body) {
+        failures = 0;
         render(body);
-        setStatus("Mis à jour à " + timeOf(body.generated_at, true) + " · actualisation toutes les " + refreshSeconds + " s", false);
+        setStatus("Mis à jour à " + timeOf(body.generated_at, true), false);
       })
       .catch(function (err) {
-        setStatus("Connexion perdue : " + err.message + " · nouvel essai dans " + refreshSeconds + " s", true);
+        failures += 1;
+        if (err.status === 404) {
+          document.getElementById("agency-name").textContent = "Agence inconnue";
+          setStatus("Cette agence n'existe pas. Vérifiez l'adresse de l'écran.", true);
+          return;
+        }
+        setStatus(failures > 1 ? "Connexion perdue. Nouvel essai dans " + refreshSeconds + " s." :
+          "Actualisation en cours…", failures > 1);
       });
   }
 

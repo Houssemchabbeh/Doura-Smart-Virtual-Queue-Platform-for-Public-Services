@@ -87,6 +87,49 @@ def final_status(value):
     return value
 
 
+# --- Administration (agences, guichets, comptes) -------------------------------------------------------------
+
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+USERNAME = re.compile(r"^[\w.@+-]{1,128}$")
+STAFF_ROLES = ("AGENT", "MANAGER", "ADMIN")
+
+city = _text(2, 40)
+address = _text(5, 120)
+username = _pattern(USERNAME)
+
+
+def email(value):
+    if not isinstance(value, str) or len(value) > 254 or not EMAIL.match(value.strip()):
+        raise ValueError
+    return value.strip().lower()
+
+
+def staff_role(value):
+    if value not in STAFF_ROLES:
+        raise ValueError
+    return value
+
+
+def boolean(value):
+    if not isinstance(value, bool):
+        raise ValueError
+    return value
+
+
+def counter_services(value):
+    """Liste de 1 à 26 lettres de service distinctes, renvoyée triée."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 26 or len(set(value)) != len(value):
+        raise ValueError
+    return sorted(letter(v) for v in value)
+
+
+def temporary_password(value):
+    """Mot de passe provisoire : la politique complète est appliquée par Cognito (400 WEAK_PASSWORD sinon)."""
+    if not isinstance(value, str) or not 8 <= len(value) <= 64:
+        raise ValueError
+    return value
+
+
 # --- Corps et ensembles de champs ---------------------------------------------------------------------------
 
 def parse_body(event: dict) -> dict:

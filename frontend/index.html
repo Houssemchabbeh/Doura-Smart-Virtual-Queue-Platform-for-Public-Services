@@ -3,89 +3,167 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Doura</title>
+  <title>Doura · File d'attente virtuelle</title>
+  <meta name="description" content="Prenez un ticket à distance dans les services publics et suivez votre place en temps réel.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2313203a%27/%3E%3Crect x=%277%27 y=%2711%27 width=%2718%27 height=%2710%27 rx=%272%27 fill=%27%23f2b200%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
   <link rel="stylesheet" href="shared/style.css">
 </head>
 <body>
   <!-- Page d'accueil - Responsable : Adem -->
-  <main class="container">
-    <h1>Doura</h1>
-    <p class="muted">File d'attente virtuelle pour les services publics. Données de démonstration fictives.</p>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="./">doura</a>
+      <span class="spacer"></span>
+      <nav class="topbar-links" id="top-links" aria-label="Compte">
+        <a class="btn btn-quiet btn-sm" href="connexion/">Se connecter</a>
+        <a class="btn btn-sm" href="inscription/">Créer un compte</a>
+      </nav>
+    </div>
+  </header>
 
-    <nav class="spaces" aria-label="Espaces">
-      <a class="space" href="citoyen/"><strong>Espace citoyen</strong><span>Prendre un ticket à distance, suivre sa position et l'attente estimée.</span></a>
-      <a class="space" href="agent/"><strong>Espace agent</strong><span>Appeler le citoyen suivant à son guichet, le marquer servi ou absent.</span></a>
-      <a class="space" href="responsable/"><strong>Espace responsable</strong><span>Créer, modifier et supprimer les services de son agence.</span></a>
-      <a class="space" id="display-space" href="display/index.html"><strong>Écran public</strong><span>Tickets appelés dans la salle d'attente, actualisés toutes les 5 s.</span></a>
-    </nav>
-    <p class="hint">Les trois espaces demandent une connexion : <a href="connexion/">se connecter</a>.
-      Nouveau citoyen ? <a href="inscription/">Créer un compte</a> avec votre e-mail.</p>
+  <main class="page">
+    <section class="hero">
+      <div>
+        <h1>Prenez votre tour sans faire la queue.</h1>
+        <p>Choisissez votre agence et votre service, recevez un numéro, puis suivez votre place depuis votre
+          téléphone. Vous êtes prévenu par e-mail quand c'est à vous.</p>
+        <div class="actions">
+          <a class="btn btn-lg" href="citoyen/">Prendre un ticket</a>
+          <a class="btn btn-quiet btn-lg" href="#agences">Voir les agences</a>
+        </div>
+      </div>
 
-    <section class="card">
-      <h2>Écran d'affichage public</h2>
-      <p>Tickets appelés en temps réel dans la salle d'attente.</p>
-      <p><a id="display-link" href="display/index.html">Ouvrir l'écran de l'agence de démonstration</a></p>
-      <p><a href="display/index.html?demo=1">Mode démo hors ligne (données fictives, sans API)</a></p>
+      <div class="stub hero-stub" id="live-stub" aria-live="polite">
+        <div class="stub-main">
+          <div>
+            <div class="stub-where" id="live-agency">Dernier appel</div>
+            <div class="stub-number num is-idle" id="live-number">—</div>
+            <div class="stub-service" id="live-counter">&nbsp;</div>
+          </div>
+        </div>
+        <div class="stub-foot">
+          <div class="stub-stats" style="grid-template-columns:1fr 1fr">
+            <div class="stub-stat"><div class="v" id="live-waiting">—</div><div class="l">personnes en attente</div></div>
+            <div class="stub-stat"><div class="v" id="live-time">—</div><div class="l">dernier appel</div></div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <section class="card">
-      <h2>Agences</h2>
-      <div id="agencies" class="muted">Chargement…</div>
+    <ol class="steps">
+      <li><strong>Choisissez votre service</strong><span>État civil, légalisation, paiements, réclamations…</span></li>
+      <li><strong>Suivez votre place</strong><span>Position et attente estimée, actualisées en continu.</span></li>
+      <li><strong>Présentez-vous au guichet</strong><span>Quand votre numéro est appelé, le guichet s'affiche.</span></li>
+    </ol>
+
+    <section class="panel" id="agences" aria-labelledby="agences-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="agences-title">Agences</h2>
+          <p>Nombre de personnes qui attendent en ce moment.</p>
+        </div>
+      </div>
+      <div id="agencies"><p class="loading">Chargement des agences…</p></div>
     </section>
 
-    <p id="api-status" class="status muted"></p>
+    <footer class="site-foot">
+      <span>Doura, file d'attente virtuelle des services publics.</span>
+      <a href="connexion/">Espace professionnel</a>
+    </footer>
   </main>
 
   <script src="shared/config.js"></script>
+  <script src="shared/auth.js"></script>
   <script>
     (function () {
-      var cfg = window.DOURA_CONFIG;
-      var statusEl = document.getElementById("api-status");
+      "use strict";
+      var A = window.DouraAuth;
+      var cfg = A.config;
+      var el = A.el;
       var listEl = document.getElementById("agencies");
+
+      // Connecté : un seul bouton vers son espace.
+      var s = A.session();
+      if (s && A.homeFor(s.role)) {
+        var links = A.clear(document.getElementById("top-links"));
+        links.appendChild(el("a", { className: "btn btn-sm", href: A.homeFor(s.role), text: "Mon espace" }));
+      }
+
       if (!cfg) {
-        statusEl.textContent = "config.js introuvable : lancer infra/deploy.py.";
-        statusEl.className = "status error";
-        listEl.textContent = "";
+        A.clear(listEl).appendChild(el("p", { className: "empty", text: "Le service est momentanément indisponible." }));
         return;
       }
-      document.getElementById("display-link").href = "display/index.html?agency=" + encodeURIComponent(cfg.defaultAgency);
-      document.getElementById("display-space").href = "display/index.html?agency=" + encodeURIComponent(cfg.defaultAgency);
 
-      fetch(cfg.apiUrl + "/agencies")
-        .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
-        .then(function (data) {
-          listEl.textContent = "";
-          data.agencies.forEach(function (a) {
-            var block = document.createElement("div");
-            block.className = "card";
-            var title = document.createElement("strong");
-            title.textContent = a.name + " — " + a.city;
-            block.appendChild(title);
-            var ul = document.createElement("ul");
-            a.services.forEach(function (s) {
-              var li = document.createElement("li");
-              li.textContent = s.letter + " · " + s.name + " (" + s.hours + ") — pièces : " + s.required_documents.join(", ");
-              ul.appendChild(li);
-            });
-            block.appendChild(ul);
-            var link = document.createElement("a");
-            link.href = "display/index.html?agency=" + encodeURIComponent(a.agency_id);
-            link.textContent = "Écran d'affichage";
-            block.appendChild(link);
-            block.appendChild(document.createTextNode(" · "));
-            var take = document.createElement("a");
-            take.href = "citoyen/?agency=" + encodeURIComponent(a.agency_id);
-            take.textContent = "Prendre un ticket";
-            block.appendChild(take);
-            listEl.appendChild(block);
-          });
-          statusEl.textContent = "API : " + cfg.apiUrl + " (stage " + cfg.stage + ")";
-        })
-        .catch(function (err) {
-          listEl.textContent = "";
-          statusEl.textContent = "Impossible de joindre l'API (" + err.message + ").";
-          statusEl.className = "status error";
+      function total(display) {
+        return (display && display.waiting || []).reduce(function (n, w) { return n + w.waiting; }, 0);
+      }
+
+      function display(agencyId) {
+        return A.api("GET", "/display?agency_id=" + encodeURIComponent(agencyId))
+          .then(function (r) { return r.body; }, function () { return null; });
+      }
+
+      function renderLive(agency, d) {
+        if (!d) { return; }
+        var last = (d.called || [])[0];
+        document.getElementById("live-agency").textContent = agency.name;
+        var num = document.getElementById("live-number");
+        num.textContent = last ? last.number : "—";
+        num.classList.toggle("is-idle", !last);
+        document.getElementById("live-counter").textContent = last ? "Guichet " + (last.counter_id || "—") : "Aucun appel pour l'instant";
+        document.getElementById("live-waiting").textContent = total(d);
+        document.getElementById("live-time").textContent = last ? A.timeOf(last.called_at) : "—";
+      }
+
+      function renderAgencies(agencies, displays) {
+        A.clear(listEl);
+        if (!agencies.length) {
+          listEl.appendChild(el("p", { className: "empty", text: "Aucune agence n'est encore ouverte sur Doura." }));
+          return;
+        }
+        agencies.forEach(function (a, i) {
+          var d = displays[i];
+          listEl.appendChild(el("article", { className: "agency" }, [
+            el("div", {}, [
+              el("h3", { text: a.name }),
+              el("div", { className: "agency-where", text: a.address || a.city }),
+              el("div", { className: "agency-services" }, a.services.map(function (sv) {
+                return el("span", { className: "svc-chip" }, [el("b", { text: sv.letter }), sv.name]);
+              }))
+            ]),
+            el("div", { className: "agency-side" }, [
+              el("div", { className: "agency-wait" }, [
+                el("b", { text: d ? String(total(d)) : "—" }), el("span", { text: "en attente" })
+              ]),
+              el("div", { className: "agency-links" }, [
+                el("a", { className: "btn btn-sm", href: "citoyen/?agency=" + encodeURIComponent(a.agency_id),
+                  text: "Prendre un ticket" }),
+                el("a", { className: "btn btn-quiet btn-sm", href: "display/index.html?agency=" + encodeURIComponent(a.agency_id),
+                  text: "Écran de la salle" })
+              ])
+            ])
+          ]));
         });
+      }
+
+      function load() {
+        return A.api("GET", "/agencies").then(function (res) {
+          var agencies = res.body.agencies || [];
+          return Promise.all(agencies.map(function (a) { return display(a.agency_id); })).then(function (displays) {
+            renderAgencies(agencies, displays);
+            var i = Math.max(0, agencies.map(function (a) { return a.agency_id; }).indexOf(cfg.defaultAgency));
+            if (agencies[i]) { renderLive(agencies[i], displays[i]); }
+          });
+        }).catch(function () {
+          A.clear(listEl).appendChild(el("p", { className: "empty", text: "Impossible de charger les agences. Réessayez dans un instant." }));
+        });
+      }
+
+      load();
+      setInterval(load, 30000);
     })();
   </script>
 </body>

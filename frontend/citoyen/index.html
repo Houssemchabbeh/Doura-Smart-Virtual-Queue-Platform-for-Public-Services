@@ -3,41 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Doura · Espace citoyen</title>
+  <title>Doura · Mes tickets</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2313203a%27/%3E%3Crect x=%277%27 y=%2711%27 width=%2718%27 height=%2710%27 rx=%272%27 fill=%27%23f2b200%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
   <link rel="stylesheet" href="../shared/style.css">
 </head>
 <body>
   <!-- Espace citoyen : prendre un ticket, suivre sa position, annuler - Responsable : Houssem -->
-  <header id="app-header" class="app-header"></header>
+  <header id="app-header" class="topbar"></header>
 
-  <main class="app-main">
-    <div class="grid-2">
-      <section class="card">
-        <h2>Prendre un ticket</h2>
-        <form id="ticket-form" novalidate>
+  <main class="page page-narrow">
+    <section id="active-section" hidden aria-labelledby="active-title" style="margin-bottom:32px">
+      <div class="page-head" style="margin-bottom:16px">
+        <h1 id="active-title">Votre ticket</h1>
+        <span class="updated" id="refresh-status" style="margin:0"></span>
+      </div>
+      <div id="active" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="take-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="take-title">Prendre un ticket</h2>
+          <p id="notif-info"></p>
+        </div>
+      </div>
+      <form id="ticket-form" novalidate>
+        <div class="field">
           <label for="agency">Agence</label>
           <select id="agency" required><option value="">Chargement…</option></select>
+        </div>
 
-          <label>Service</label>
-          <div id="services" class="choices"><span class="muted">Choisissez d'abord une agence.</span></div>
+        <div class="field">
+          <span class="label" id="services-label">Service</span>
+          <div id="services" class="choices" role="radiogroup" aria-labelledby="services-label"></div>
+        </div>
 
-          <label for="cin">Numéro de CIN <span class="hint">8 chiffres · jamais conservé, seule une empreinte l'est</span></label>
-          <input id="cin" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="ex. 01234567">
+        <div class="field">
+          <label for="cin">Numéro de carte d'identité</label>
+          <input id="cin" class="input-big" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 chiffres">
+          <span class="help">Il n'est pas enregistré : il garantit seulement un ticket par personne et par service.</span>
+        </div>
 
-          <div class="form-actions">
-            <button class="btn" type="submit" id="take-btn">Prendre un ticket</button>
-          </div>
-          <p id="form-msg" class="flash-msg" hidden></p>
-        </form>
-      </section>
+        <button class="btn btn-lg btn-block" type="submit" id="take-btn">Prendre un ticket</button>
+        <p id="form-msg" class="notice"></p>
+      </form>
+    </section>
 
-      <section class="card">
-        <h2>Mes tickets</h2>
-        <div id="tickets"><p class="muted">Aucun ticket pour le moment.</p></div>
-        <p id="refresh-status" class="status muted"></p>
-        <p id="notif-info" class="hint"></p>
-      </section>
-    </div>
+    <section id="history-section" hidden style="margin-top:32px" aria-labelledby="history-title">
+      <h2 id="history-title" style="margin-bottom:12px">Tickets terminés</h2>
+      <div id="history"></div>
+    </section>
   </main>
 
   <script src="../shared/config.js"></script>

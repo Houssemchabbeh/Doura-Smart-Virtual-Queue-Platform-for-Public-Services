@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doura · Administration</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2313203a%27/%3E%3Crect x=%277%27 y=%2711%27 width=%2718%27 height=%2710%27 rx=%272%27 fill=%27%23f2b200%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <!-- Administration : agences, services, guichets et comptes du personnel - Responsable : Houssem -->
+  <header id="app-header" class="topbar"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1>Administration</h1>
+        <p>Agences du réseau et comptes du personnel.</p>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" id="tab-agencies" aria-controls="view-agencies" aria-selected="true">Agences</button>
+      <button class="tab" role="tab" id="tab-staff" aria-controls="view-staff" aria-selected="false" tabindex="-1">Personnel</button>
+    </div>
+
+    <!-- Agences -->
+    <section id="view-agencies" role="tabpanel" aria-labelledby="tab-agencies">
+      <div class="cols cols-side">
+        <aside class="panel">
+          <div class="panel-head"><h2>Agences</h2><span class="small muted" id="agency-count"></span></div>
+          <ul class="pick-list" id="agency-list"><li class="loading">Chargement…</li></ul>
+          <button class="btn btn-quiet btn-block" type="button" id="new-agency-btn" style="margin-top:16px">Nouvelle agence</button>
+        </aside>
+
+        <div class="stack" id="agency-detail">
+          <section class="panel" id="agency-empty">
+            <div class="empty"><strong>Aucune agence choisie</strong>Choisissez une agence dans la liste ou créez-en une.</div>
+          </section>
+
+          <section class="panel" id="agency-form-panel" hidden aria-labelledby="agency-form-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="agency-form-title">Nouvelle agence</h2>
+                <p id="agency-form-sub"></p>
+              </div>
+              <div class="agency-wait" id="agency-wait" hidden><b id="agency-wait-n">—</b><span>en attente</span></div>
+            </div>
+            <form id="agency-form" novalidate>
+              <div class="field" id="agency-id-field">
+                <label for="a-id">Identifiant</label>
+                <input id="a-id" type="text" maxlength="9" autocomplete="off" placeholder="AG-TUN-04">
+                <span class="help">AG, trois lettres de la ville et deux chiffres. Il ne pourra plus être modifié.</span>
+              </div>
+              <div class="field">
+                <label for="a-name">Nom</label>
+                <input id="a-name" type="text" maxlength="80" autocomplete="off">
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="a-city">Ville</label>
+                  <input id="a-city" type="text" maxlength="40" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="a-address">Adresse</label>
+                  <input id="a-address" type="text" maxlength="120" autocomplete="off">
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn" type="submit" id="agency-save">Créer l'agence</button>
+                <button class="btn btn-quiet" type="button" id="agency-cancel" hidden>Annuler</button>
+                <span class="spacer"></span>
+                <button class="btn btn-danger" type="button" id="agency-delete" hidden>Supprimer l'agence</button>
+              </div>
+              <p id="agency-msg" class="notice"></p>
+            </form>
+          </section>
+
+          <section class="panel" id="services-panel" hidden aria-label="Services"></section>
+          <section class="panel" id="counters-panel" hidden aria-label="Guichets"></section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Personnel -->
+    <section id="view-staff" role="tabpanel" aria-labelledby="tab-staff" hidden>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Comptes du personnel</h2>
+            <p>Agents de guichet, responsables d'agence et administrateurs. Les citoyens créent leur compte eux-mêmes.</p>
+          </div>
+          <button class="btn btn-sm" type="button" id="new-user-btn">Nouveau compte</button>
+        </div>
+
+        <div class="field-row" style="max-width:560px">
+          <div class="field">
+            <label for="f-role">Rôle</label>
+            <select id="f-role">
+              <option value="">Tous les rôles</option>
+              <option value="AGENT">Agents de guichet</option>
+              <option value="MANAGER">Responsables d'agence</option>
+              <option value="ADMIN">Administrateurs</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-agency">Agence</label>
+            <select id="f-agency"><option value="">Toutes les agences</option></select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>E-mail</th><th>Rôle</th><th>Agence</th><th>État</th><th></th></tr></thead>
+            <tbody id="users"><tr><td colspan="5" class="loading">Chargement…</td></tr></tbody>
+          </table>
+        </div>
+        <p id="users-msg" class="notice"></p>
+
+        <form id="user-form" novalidate hidden>
+          <hr class="sep">
+          <h3 id="user-form-title">Nouveau compte</h3>
+          <div style="margin-top:16px;max-width:560px">
+            <div class="field" id="u-email-field">
+              <label for="u-email">E-mail</label>
+              <input id="u-email" type="email" autocomplete="off">
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="u-role">Rôle</label>
+                <select id="u-role">
+                  <option value="AGENT">Agent de guichet</option>
+                  <option value="MANAGER">Responsable d'agence</option>
+                  <option value="ADMIN">Administrateur</option>
+                </select>
+              </div>
+              <div class="field" id="u-agency-field">
+                <label for="u-agency">Agence</label>
+                <select id="u-agency"></select>
+              </div>
+            </div>
+            <div class="field" id="u-pw-field">
+              <label for="u-pw">Mot de passe provisoire</label>
+              <div style="display:flex;gap:8px">
+                <input id="u-pw" type="text" autocomplete="off" spellcheck="false">
+                <button class="btn btn-quiet" type="button" id="u-pw-gen">Générer</button>
+              </div>
+              <ul class="pw-rules" id="u-pw-rules"></ul>
+              <span class="help">La personne le remplace par son propre mot de passe à sa première connexion.</span>
+            </div>
+            <div class="actions">
+              <button class="btn" type="submit" id="user-save">Créer le compte</button>
+              <button class="btn btn-quiet" type="button" id="user-cancel">Annuler</button>
+            </div>
+            <p id="user-msg" class="notice"></p>
+          </div>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/auth.js"></script>
+  <script src="../shared/editors.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

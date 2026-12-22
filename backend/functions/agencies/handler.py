@@ -5,9 +5,10 @@ Routes :
     GET    /agencies                                   public     liste des agences avec services et guichets
     GET    /agencies/{agency_id}                       public     une agence
     GET    /agencies/{agency_id}/services              public     services d'une agence
-    POST   /agencies/{agency_id}/services              MANAGER    créer un service        -> 201
-    PUT    /agencies/{agency_id}/services/{letter}     MANAGER    modifier un service     -> 200
-    DELETE /agencies/{agency_id}/services/{letter}     MANAGER    supprimer un service    -> 204
+    POST   /agencies/{agency_id}/services              MANAGER*   créer un service        -> 201
+    PUT    /agencies/{agency_id}/services/{letter}     MANAGER*   modifier un service     -> 200
+    DELETE /agencies/{agency_id}/services/{letter}     MANAGER*   supprimer un service    -> 204
+* responsable de l'agence, ou administrateur (toutes les agences).
 Table agencies : PK agency_id, SK item = META | SERVICE#<lettre> | COUNTER#<id>.
 """
 import os
@@ -112,8 +113,7 @@ def create_service(event):
     data = dv.validate(dv.parse_body(event), SERVICE_SCHEMA,
                        required=("letter", "code", "name", "hours", "avg_service_min"))
     data.setdefault("required_documents", [])
-    user = dc.require_role(event, "MANAGER")
-    dc.require_agency(user, agency_id)
+    user = dc.require_agency_staff(event, agency_id, "MANAGER")
     _require_agency_exists(agency_id)
 
     item = {"agency_id": agency_id, "item": f"SERVICE#{data['letter']}", **data, "updated_at": dc.now_iso()}
@@ -130,8 +130,7 @@ def create_service(event):
 def update_service(event):
     params = dv.path_params(event, {"agency_id": dv.agency_id, "letter": dv.letter})
     data = dv.validate(dv.parse_body(event), UPDATE_SCHEMA, at_least_one=True)
-    user = dc.require_role(event, "MANAGER")
-    dc.require_agency(user, params["agency_id"])
+    dc.require_agency_staff(event, params["agency_id"], "MANAGER")
 
     data["updated_at"] = dc.now_iso()
     names = {f"#{k}": k for k in data}  # "name" est un mot réservé DynamoDB
@@ -152,8 +151,7 @@ def update_service(event):
 
 def delete_service(event):
     params = dv.path_params(event, {"agency_id": dv.agency_id, "letter": dv.letter})
-    user = dc.require_role(event, "MANAGER")
-    dc.require_agency(user, params["agency_id"])
+    dc.require_agency_staff(event, params["agency_id"], "MANAGER")
 
     # Refus si des citoyens attendent encore pour ce service aujourd'hui.
     day, _ = dc.today()

@@ -3,59 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Doura · Espace agent</title>
+  <title>Doura · Guichet</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2313203a%27/%3E%3Crect x=%277%27 y=%2711%27 width=%2718%27 height=%2710%27 rx=%272%27 fill=%27%23f2b200%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
   <link rel="stylesheet" href="../shared/style.css">
 </head>
 <body>
   <!-- Espace agent de guichet : appeler le suivant, clôturer (servi / absent) - Responsable : Houssem -->
-  <header id="app-header" class="app-header"></header>
+  <header id="app-header" class="topbar"></header>
 
-  <main class="app-main">
-    <p id="agency-line" class="muted">Chargement de l'agence…</p>
-    <div class="grid-2">
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1 id="agency-name">Guichet</h1>
+        <p id="agency-line">Chargement de l'agence…</p>
+      </div>
+      <a class="btn btn-quiet btn-sm" id="display-link" href="../display/" target="_blank" rel="noopener">Ouvrir l'écran de la salle</a>
+    </div>
+
+    <div class="cols cols-wide">
       <div class="stack">
-        <section class="card">
-          <label for="counter" style="margin-top:0">Mon guichet</label>
-          <select id="counter"></select>
-          <p id="counter-services" class="hint"></p>
-
-          <div id="current" class="current-call empty">
-            <div class="label muted">Ticket en cours</div>
-            <div class="num" id="current-number">—</div>
-            <div class="svc" id="current-service">Aucun ticket appelé.</div>
+        <section class="panel" aria-label="Mon guichet">
+          <div class="counter-pick">
+            <div class="field">
+              <label for="counter">Mon guichet</label>
+              <select id="counter"></select>
+            </div>
           </div>
+          <p id="counter-services" class="small muted" style="margin-top:-8px"></p>
 
-          <button class="btn big" type="button" id="call-btn">Appeler le suivant</button>
-          <div class="form-actions" id="close-actions" hidden>
-            <button class="btn" type="button" id="served-btn" style="flex:1">✓ Servi</button>
-            <button class="btn danger" type="button" id="noshow-btn" style="flex:1">Absent</button>
+          <div class="stub desk is-idle" id="desk" aria-live="polite">
+            <div class="stub-main">
+              <div class="desk-label" id="desk-label">Aucun ticket en cours</div>
+              <div class="desk-number num" id="current-number">—</div>
+              <div class="desk-sub" id="current-service"></div>
+            </div>
+            <div class="stub-foot">
+              <button class="btn btn-lg btn-block" type="button" id="call-btn">Appeler le suivant</button>
+              <div class="desk-close" id="close-actions" hidden>
+                <button class="btn btn-lg" type="button" id="served-btn">Servi</button>
+                <button class="btn btn-lg btn-quiet" type="button" id="noshow-btn">Absent</button>
+              </div>
+            </div>
           </div>
-          <p id="msg" class="flash-msg" hidden></p>
+          <p id="msg" class="notice"></p>
         </section>
 
-        <section class="card">
-          <h2>Mes tickets traités aujourd'hui</h2>
-          <table class="data">
-            <thead><tr><th>Ticket</th><th>Service</th><th>Appelé</th><th>Résultat</th></tr></thead>
-            <tbody id="history"></tbody>
-          </table>
+        <section class="panel" aria-labelledby="history-title">
+          <div class="panel-head"><h2 id="history-title">Traités aujourd'hui</h2><span class="small muted" id="history-count"></span></div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Ticket</th><th>Service</th><th>Appelé à</th><th>Résultat</th></tr></thead>
+              <tbody id="history"></tbody>
+            </table>
+          </div>
         </section>
       </div>
 
       <div class="stack">
-        <section class="card">
-          <h2>File d'attente de l'agence</h2>
-          <ul class="queue-list" id="queue"></ul>
-          <p id="queue-status" class="status muted"></p>
+        <section class="panel" aria-labelledby="queue-title">
+          <div class="panel-head">
+            <div><h2 id="queue-title">File d'attente</h2><p id="queue-total"></p></div>
+          </div>
+          <ul class="rows" id="queue"></ul>
+          <p id="queue-status" class="updated"></p>
         </section>
 
-        <section class="card">
-          <h2>Derniers appels (écran public)</h2>
-          <table class="data">
-            <thead><tr><th>Ticket</th><th>Guichet</th><th>Heure</th><th>Statut</th></tr></thead>
-            <tbody id="called"></tbody>
-          </table>
-          <p class="hint"><a id="display-link" href="../display/" target="_blank" rel="noopener">Ouvrir l'écran de la salle d'attente ↗</a></p>
+        <section class="panel" aria-labelledby="called-title">
+          <div class="panel-head"><h2 id="called-title">Derniers appels</h2></div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Ticket</th><th>Guichet</th><th>Heure</th><th>Statut</th></tr></thead>
+              <tbody id="called"></tbody>
+            </table>
+          </div>
         </section>
       </div>
     </div>

@@ -11,6 +11,8 @@
     { letter: "C", code: "PAIEMENT", counters: ["C03", "C04"] },
     { letter: "D", code: "RECLAMATION", counters: ["C04"] }
   ];
+  var NAMES = { LEGALISATION: "Légalisation de signature", ETAT_CIVIL: "Extrait d'état civil",
+    PAIEMENT: "Paiement de factures et taxes", RECLAMATION: "Réclamations" };
   var LIMIT = 5;           // comme LIMIT dans la Lambda display
   var CALL_EVERY = 2;      // un nouvel appel toutes les 2 actualisations
 
@@ -43,8 +45,11 @@
       if (refreshes > 1 && refreshes % CALL_EVERY === 0) { callTicket(new Date()); }
       return Promise.resolve({
         agency_id: agencyId,
-        agency_name: "Municipalité Tunis-Centre (fictive)",
+        agency_name: "Municipalité de Tunis-Centre",
         called: called.slice(),
+        waiting: SERVICES.map(function (sv) {
+          return { letter: sv.letter, service: sv.code, name: NAMES[sv.code], waiting: 2 + Math.floor(Math.random() * 7) };
+        }),
         generated_at: new Date().toISOString()
       });
     }

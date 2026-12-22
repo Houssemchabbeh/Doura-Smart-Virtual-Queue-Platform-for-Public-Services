@@ -1,11 +1,12 @@
 // Espace citoyen - Responsable : Houssem.
-// Routes : GET /agencies (public), POST /tickets, GET /tickets/{id}, DELETE /tickets/{id} (CITIZEN).
+// Routes : GET /agencies et GET /display (publiques), POST /tickets, GET /tickets/{id}, DELETE /tickets/{id} (CITIZEN).
 // L'API n'a pas de route « mes tickets » : les identifiants des tickets pris sont gardés dans le
 // navigateur (localStorage, par utilisateur) puis relus à l'API toutes les N secondes.
 (function () {
   "use strict";
 
   var A = window.DouraAuth;
+  var el = A.el;
   var s = A.requireRole(["CITIZEN"]);
   if (!s) { return; }
   A.renderHeader(s, "Espace citoyen");
@@ -17,13 +18,14 @@
 
   var agencies = [];
   var serviceNames = {};          // code -> nom lisible
+  var waitingByLetter = {};       // attente de l'agence choisie
   var tickets = {};               // ticket_id -> dernière version connue
+  var justCalled = {};            // ticket_id -> passé à CALLED pendant cette visite
   var baseTitle = document.title;
 
   var agencySel = document.getElementById("agency");
   var servicesEl = document.getElementById("services");
   var formMsg = document.getElementById("form-msg");
-  var listEl = document.getElementById("tickets");
   var refreshEl = document.getElementById("refresh-status");
 
   // --- Stockage local des identifiants -------------------------------------------------------------------
@@ -46,86 +48,88 @@
   function loadAgencies() {
     return A.api("GET", "/agencies").then(function (res) {
       agencies = res.body.agencies || [];
-      agencySel.textContent = "";
-      var first = document.createElement("option");
-      first.value = "";
-      first.textContent = "— Choisir une agence —";
-      agencySel.appendChild(first);
+      A.clear(agencySel);
+      agencySel.appendChild(el("option", { value: "", text: "Choisissez une agence" }));
       agencies.forEach(function (a) {
         a.services.forEach(function (sv) { serviceNames[sv.code] = sv.name; });
-        var opt = document.createElement("option");
-        opt.value = a.agency_id;
-        opt.textContent = a.name + " — " + a.city;
-        agencySel.appendChild(opt);
+        agencySel.appendChild(el("option", { value: a.agency_id, text: a.name + " (" + a.city + ")" }));
       });
       var preferred = new URLSearchParams(window.location.search).get("agency") || cfg.defaultAgency;
-      if (agencies.some(function (a) { return a.agency_id === preferred; })) {
-        agencySel.value = preferred;
-      }
-      renderServices();
+      if (agencies.some(function (a) { return a.agency_id === preferred; })) { agencySel.value = preferred; }
+      onAgencyChange();
       render();
     }).catch(function (err) {
-      agencySel.innerHTML = "<option value=''>Indisponible</option>";
-      A.flash(formMsg, "Impossible de charger les agences : " + err.message, "error");
+      A.clear(agencySel).appendChild(el("option", { value: "", text: "Indisponible" }));
+      A.flash(formMsg, "Impossible de charger les agences. " + err.message, "error");
     });
+  }
+
+  function selectedAgency() {
+    return agencies.filter(function (a) { return a.agency_id === agencySel.value; })[0] || null;
+  }
+
+  function onAgencyChange() {
+    waitingByLetter = {};
+    renderServices();
+    var agency = selectedAgency();
+    if (!agency) { return; }
+    A.api("GET", "/display?agency_id=" + encodeURIComponent(agency.agency_id)).then(function (res) {
+      if (agencySel.value !== agency.agency_id) { return; }
+      (res.body.waiting || []).forEach(function (w) { waitingByLetter[w.letter] = w.waiting; });
+      renderServices();
+    }).catch(function () { /* l'attente est un plus : on garde la liste sans elle */ });
   }
 
   function renderServices() {
-    var agency = agencies.filter(function (a) { return a.agency_id === agencySel.value; })[0];
-    servicesEl.textContent = "";
-    if (!agency) {
-      servicesEl.innerHTML = "<span class='muted'>Choisissez d'abord une agence.</span>";
-      return;
-    }
+    var agency = selectedAgency();
+    var checked = (servicesEl.querySelector("input:checked") || {}).value;
+    A.clear(servicesEl);
+    if (!agency) { servicesEl.appendChild(el("p", { className: "muted", text: "Choisissez d'abord une agence." })); return; }
     if (!agency.services.length) {
-      servicesEl.innerHTML = "<span class='muted'>Aucun service dans cette agence.</span>";
+      servicesEl.appendChild(el("p", { className: "muted", text: "Cette agence ne propose encore aucun service." }));
       return;
     }
     agency.services.forEach(function (sv, i) {
-      var label = document.createElement("label");
-      label.className = "choice";
-      var input = document.createElement("input");
-      input.type = "radio";
-      input.name = "service";
-      input.value = sv.letter;
-      if (i === 0) { input.checked = true; }
-      var letter = document.createElement("span");
-      letter.className = "letter";
-      letter.textContent = sv.letter;
-      var name = document.createElement("strong");
-      name.textContent = sv.name;
-      var meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = sv.hours + " · ≈ " + sv.avg_service_min + " min par personne" +
-        (sv.required_documents && sv.required_documents.length ? " · Pièces : " + sv.required_documents.join(", ") : "");
-      label.appendChild(input);
-      label.appendChild(letter);
-      label.appendChild(name);
-      label.appendChild(meta);
-      servicesEl.appendChild(label);
+      var input = el("input", { type: "radio", name: "service", value: sv.letter });
+      input.checked = checked ? checked === sv.letter : i === 0;
+      var docs = sv.required_documents && sv.required_documents.length ? "À apporter : " + sv.required_documents.join(", ") : "";
+      var w = waitingByLetter[sv.letter];
+      servicesEl.appendChild(el("label", { className: "choice" }, [
+        input,
+        el("span", { className: "letter", text: sv.letter, "aria-hidden": "true" }),
+        el("span", {}, [
+          el("span", { className: "name", text: sv.name }),
+          el("span", { className: "meta", text: sv.hours + (docs ? ". " + docs : "") })
+        ]),
+        el("span", { className: "wait" }, w === undefined ? [] : [el("b", { text: String(w) }), "en attente"])
+      ]));
     });
   }
 
-  agencySel.addEventListener("change", renderServices);
+  agencySel.addEventListener("change", onAgencyChange);
 
   // --- Prise de ticket -----------------------------------------------------------------------------------
+  var cinEl = document.getElementById("cin");
+  cinEl.addEventListener("input", function () {
+    cinEl.value = cinEl.value.replace(/\D/g, "").slice(0, 8);
+    cinEl.removeAttribute("aria-invalid");
+  });
+
   document.getElementById("ticket-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var agencyId = agencySel.value;
-    var service = (document.querySelector("input[name=service]:checked") || {}).value;
-    var cinEl = document.getElementById("cin");
+    var service = (servicesEl.querySelector("input:checked") || {}).value;
     var cin = cinEl.value.trim();
-    var problems = [];
-    if (!agencyId) { problems.push("l'agence"); }
-    if (!service) { problems.push("le service"); }
-    if (!/^\d{8}$/.test(cin)) { problems.push("un CIN de 8 chiffres"); }
-    if (problems.length) {
-      A.flash(formMsg, "Veuillez indiquer " + problems.join(", ") + ".", "error");
+    if (!agencyId) { A.flash(formMsg, "Choisissez une agence.", "error"); agencySel.focus(); return; }
+    if (!service) { A.flash(formMsg, "Choisissez un service.", "error"); return; }
+    if (!/^\d{8}$/.test(cin)) {
+      cinEl.setAttribute("aria-invalid", "true");
+      A.flash(formMsg, "Le numéro de carte d'identité compte 8 chiffres.", "error");
+      cinEl.focus();
       return;
     }
-    var btn = document.getElementById("take-btn");
-    btn.disabled = true;
-    A.flash(formMsg, "Envoi de la demande…");
+    var done = A.busy(document.getElementById("take-btn"), "Envoi…");
+    A.flash(formMsg, "");
     A.api("POST", "/tickets", { agency_id: agencyId, service: service, cin: cin })
       .then(function (res) {
         var t = res.body;
@@ -133,23 +137,16 @@
         tickets[t.ticket_id] = t;
         rememberId(t.ticket_id);
         render();
-        A.flash(formMsg, "Ticket " + t.number + " créé : position " + t.position +
-          ", attente estimée " + t.estimated_wait_min + " min.", "ok");
+        A.toast("Ticket " + t.number + " pris.");
+        document.getElementById("active-section").scrollIntoView({ behavior: "smooth", block: "start" });
+        onAgencyChange();
       })
-      .catch(handleError(formMsg))
-      .then(function () { btn.disabled = false; });
+      .catch(function (err) {
+        A.flash(formMsg, err.code === "TICKET_ALREADY_ACTIVE" ?
+          "Vous avez déjà un ticket en cours pour ce service aujourd'hui." : err.message, "error");
+      })
+      .then(done);
   });
-
-  function handleError(el) {
-    return function (err) {
-      if (err.status === 401) { A.logout(); return; }
-      var text = err.message;
-      if (err.code === "TICKET_ALREADY_ACTIVE") {
-        text = "Vous avez déjà un ticket actif pour ce service aujourd'hui (un seul par citoyen et par service).";
-      }
-      A.flash(el, text, "error");
-    };
-  }
 
   // --- Suivi des tickets ---------------------------------------------------------------------------------
   function refreshTickets() {
@@ -160,135 +157,121 @@
     if (!toFetch.length) { render(); return Promise.resolve(); }
     return Promise.all(toFetch.map(function (id) {
       return A.api("GET", "/tickets/" + encodeURIComponent(id))
-        .then(function (res) { tickets[id] = res.body; })
+        .then(function (res) {
+          var before = tickets[id] && tickets[id].status;
+          if (before === "WAITING" && res.body.status === "CALLED") { justCalled[id] = true; notifyCalled(res.body); }
+          tickets[id] = res.body;
+        })
         .catch(function (err) {
           if (err.status === 401) { throw err; }
           if (err.status === 404 || err.status === 403) { forgetId(id); }  // ticket supprimé ou d'un autre compte
         });
     })).then(function () {
       render();
-      refreshEl.textContent = "Actualisé à " + A.timeOf(new Date().toISOString()) +
-        " · toutes les " + refreshSeconds + " s";
+      refreshEl.className = "updated";
+      refreshEl.textContent = "Actualisé à " + A.timeOf(new Date(), true);
     }).catch(function (err) {
-      if (err.status === 401) { A.logout(); return; }
-      refreshEl.textContent = "Actualisation impossible : " + err.message;
+      if (err.status === 401) { return; }
+      refreshEl.className = "updated error";
+      refreshEl.textContent = "Connexion perdue, nouvel essai dans " + refreshSeconds + " s";
     });
   }
 
+  function notifyCalled(t) {
+    if (navigator.vibrate) { navigator.vibrate([300, 150, 300]); }
+    A.toast("Ticket " + t.number + " : présentez-vous au guichet " + (t.counter_id || "") + ".");
+  }
+
   function cancelTicket(t, btn) {
-    if (!window.confirm("Annuler le ticket " + t.number + " ? Vous perdrez votre place dans la file.")) { return; }
-    btn.disabled = true;
-    A.api("DELETE", "/tickets/" + encodeURIComponent(t.ticket_id))
-      .then(function (res) { tickets[t.ticket_id] = res.body; render(); })
-      .catch(function (err) {
-        if (err.status === 401) { A.logout(); return; }
-        window.alert(err.message);
-        btn.disabled = false;
-      });
+    A.confirm({ title: "Annuler le ticket " + t.number + " ?", text: "Vous perdrez votre place dans la file.",
+      ok: "Annuler le ticket", cancel: "Garder", danger: true }).then(function (yes) {
+      if (!yes) { return; }
+      var done = A.busy(btn, "Annulation…");
+      A.api("DELETE", "/tickets/" + encodeURIComponent(t.ticket_id))
+        .then(function (res) { tickets[t.ticket_id] = res.body; render(); A.toast("Ticket " + t.number + " annulé."); })
+        .catch(function (err) { done(); A.toast(err.message, "error"); });
+    });
   }
 
   function stat(value, label) {
-    var d = document.createElement("div");
-    d.className = "stat";
-    var v = document.createElement("div");
-    v.className = "value";
-    v.textContent = value;
-    var l = document.createElement("div");
-    l.className = "label";
-    l.textContent = label;
-    d.appendChild(v);
-    d.appendChild(l);
-    return d;
+    return el("div", { className: "stub-stat" }, [el("div", { className: "v", text: value }), el("div", { className: "l", text: label })]);
+  }
+
+  function activeStub(t) {
+    var called = t.status === "CALLED";
+    var cancel = el("button", { type: "button", className: "btn btn-quiet btn-sm", text: "Annuler le ticket" });
+    cancel.addEventListener("click", function () { cancelTicket(t, cancel); });
+
+    var main = el("div", { className: "stub-main" }, [
+      el("div", {}, [
+        el("div", { className: "stub-number num", text: t.number }),
+        el("div", { className: "stub-service", text: serviceNames[t.service] || t.service }),
+        el("div", { className: "stub-where", text: t.agency_name || t.agency_id })
+      ]),
+      el("span", { className: "badge " + t.status, text: A.STATUS_LABELS[t.status] })
+    ]);
+    var foot = called ?
+      el("div", { className: "stub-foot" }, [
+        el("div", { className: "turn", text: "C'est votre tour. Présentez-vous au guichet" }),
+        el("div", { className: "turn-counter num", text: t.counter_id || "—" }),
+        el("div", { className: "stub-actions" }, [
+          el("span", { className: "small", style: "margin-right:auto;align-self:center", text: "Appelé à " + A.timeOf(t.called_at) }),
+          cancel
+        ])
+      ]) :
+      el("div", { className: "stub-foot" }, [
+        el("div", { className: "stub-stats" }, [
+          stat(t.position === 1 ? "Prochain" : String(t.position), t.position === 1 ? "c'est bientôt vous" : "position"),
+          stat("≈ " + t.estimated_wait_min + " min", "attente estimée"),
+          stat(A.timeOf(t.created_at), "ticket pris à")
+        ]),
+        el("div", { className: "stub-actions" }, [cancel])
+      ]);
+    var box = el("article", { className: "stub" + (called ? " is-called" : "") + (justCalled[t.ticket_id] ? " just-called" : "") }, [main, foot]);
+    delete justCalled[t.ticket_id];
+    return box;
+  }
+
+  function closedStub(t, id) {
+    var when = { SERVED: t.served_at, NO_SHOW: t.no_show_at, CANCELLED: t.cancelled_at }[t.status];
+    return el("article", { className: "stub is-closed" }, [
+      el("div", { className: "stub-main" }, [
+        el("div", {}, [
+          el("div", { className: "stub-number num", text: t.number }),
+          el("div", { className: "stub-where", text: (serviceNames[t.service] || t.service) + ", " + (t.agency_name || t.agency_id) })
+        ]),
+        el("span", { className: "badge " + t.status, text: A.STATUS_LABELS[t.status] })
+      ]),
+      el("div", { className: "stub-foot", style: "display:flex;justify-content:space-between;align-items:center;gap:12px" }, [
+        el("span", { className: "small muted", text: (A.STATUS_LABELS[t.status] || t.status) + " à " + A.timeOf(when) +
+          (t.counter_id && t.status !== "CANCELLED" ? ", guichet " + t.counter_id : "") }),
+        el("button", { type: "button", className: "btn btn-link small", text: "Retirer", onclick: function () { forgetId(id); } })
+      ])
+    ]);
   }
 
   function render() {
     var ids = storedIds().filter(function (id) { return tickets[id]; });
-    listEl.textContent = "";
-    if (!ids.length) {
-      listEl.innerHTML = "<p class='muted'>Aucun ticket pour le moment.</p>";
-    }
-    var anyCalled = null;
-    ids.forEach(function (id) {
-      var t = tickets[id];
-      var active = ACTIVE.indexOf(t.status) >= 0;
-      var box = document.createElement("div");
-      box.className = "ticket" + (t.status === "CALLED" ? " is-called" : "") + (active ? "" : " is-closed");
+    var active = ids.filter(function (id) { return ACTIVE.indexOf(tickets[id].status) >= 0; });
+    var closed = ids.filter(function (id) { return ACTIVE.indexOf(tickets[id].status) < 0; });
 
-      var top = document.createElement("div");
-      top.className = "ticket-top";
-      var num = document.createElement("div");
-      num.className = "ticket-number";
-      num.textContent = t.number;
-      var info = document.createElement("div");
-      info.className = "ticket-info";
-      var svc = document.createElement("strong");
-      svc.textContent = serviceNames[t.service] || t.service;
-      info.appendChild(svc);
-      info.appendChild(document.createElement("br"));
-      info.appendChild(document.createTextNode(t.agency_name || t.agency_id));
-      info.appendChild(document.createElement("br"));
-      info.appendChild(document.createTextNode("Pris à " + A.timeOf(t.created_at)));
-      var pill = document.createElement("span");
-      pill.className = "pill " + t.status;
-      pill.textContent = A.STATUS_LABELS[t.status] || t.status;
-      top.appendChild(num);
-      top.appendChild(info);
-      top.appendChild(pill);
-      box.appendChild(top);
+    var activeEl = A.clear(document.getElementById("active"));
+    document.getElementById("active-section").hidden = !active.length;
+    document.getElementById("active-title").textContent = active.length > 1 ? "Vos tickets" : "Votre ticket";
+    active.forEach(function (id) { activeEl.appendChild(activeStub(tickets[id])); });
 
-      if (t.status === "WAITING") {
-        var stats = document.createElement("div");
-        stats.className = "ticket-stats";
-        stats.appendChild(stat(t.position, t.position === 1 ? "Vous êtes le prochain" : "Position"));
-        stats.appendChild(stat("≈ " + t.estimated_wait_min + " min", "Attente estimée"));
-        stats.appendChild(stat(Math.max(0, t.position - 1), "Devant vous"));
-        box.appendChild(stats);
-      }
-      if (t.status === "CALLED") {
-        anyCalled = t;
-        var turn = document.createElement("div");
-        turn.className = "your-turn";
-        turn.textContent = "C'est votre tour ! Présentez-vous au guichet " + (t.counter_id || "") +
-          " (appelé à " + A.timeOf(t.called_at) + ").";
-        box.appendChild(turn);
-      }
-      if (!active) {
-        var when = { SERVED: t.served_at, NO_SHOW: t.no_show_at, CANCELLED: t.cancelled_at }[t.status];
-        var closed = document.createElement("p");
-        closed.className = "muted";
-        closed.textContent = (A.STATUS_LABELS[t.status] || t.status) + " à " + A.timeOf(when) +
-          (t.counter_id ? " · guichet " + t.counter_id : "");
-        box.appendChild(closed);
-      }
+    var historyEl = A.clear(document.getElementById("history"));
+    document.getElementById("history-section").hidden = !closed.length;
+    closed.forEach(function (id) { historyEl.appendChild(closedStub(tickets[id], id)); });
 
-      var actions = document.createElement("div");
-      actions.className = "ticket-actions";
-      if (active) {
-        var cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.className = "btn danger small";
-        cancel.textContent = "Annuler le ticket";
-        cancel.addEventListener("click", function () { cancelTicket(t, cancel); });
-        actions.appendChild(cancel);
-      } else {
-        var hide = document.createElement("button");
-        hide.type = "button";
-        hide.className = "btn ghost small";
-        hide.textContent = "Retirer de la liste";
-        hide.addEventListener("click", function () { forgetId(id); });
-        actions.appendChild(hide);
-      }
-      box.appendChild(actions);
-      listEl.appendChild(box);
-    });
-    document.title = anyCalled ? "🔔 " + anyCalled.number + " — guichet " + anyCalled.counter_id : baseTitle;
+    var called = active.map(function (id) { return tickets[id]; }).filter(function (t) { return t.status === "CALLED"; })[0];
+    document.title = called ? "À vous : " + called.number + ", guichet " + called.counter_id : baseTitle;
   }
 
-  // Les comptes de démonstration (@doura.test) n'ont pas de boîte réelle : pas d'abonnement e-mail.
-  document.getElementById("notif-info").textContent = /@doura\.test$/.test(s.email || "") ?
-    "Compte de démonstration : aucune notification e-mail (créez un compte avec votre vrai e-mail pour les recevoir)." :
-    "Notifications e-mail (appel au guichet, service, absence, annulation) envoyées à " + s.email +
-    ", après confirmation de l'abonnement « AWS Notification » reçu à l'inscription.";
+  // Comptes sans vraie boîte e-mail (domaine de test) : pas de mention des notifications.
+  if (!/@doura\.test$/.test(s.email || "")) {
+    document.getElementById("notif-info").textContent = "Nous vous écrivons à " + s.email + " quand votre numéro est appelé.";
+  }
 
   loadAgencies().then(refreshTickets);
   setInterval(refreshTickets, refreshSeconds * 1000);

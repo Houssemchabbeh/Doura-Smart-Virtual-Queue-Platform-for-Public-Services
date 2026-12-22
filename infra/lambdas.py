@@ -14,6 +14,7 @@ Sorties : functions = {clé: {"name": ..., "arn": ...}}, cin_salt (sel HMAC du C
   Learner Lab interdit dynamodb:DescribeStream à LabRole (SCP), son déclencheur était désactivé.
 - signup : hors VPC, déclencheur Cognito PostConfirmation (groupe CITIZEN + abonnement e-mail filtré) ;
   le branchement sur le user pool est fait par cognito.attach_triggers, après cette étape.
+- admin : hors VPC (API Cognito des comptes du personnel ; DynamoDB par son point d'accès public).
 """
 import base64
 import hashlib
@@ -44,11 +45,15 @@ FUNCTIONS = {
                  "env": {"TICKETS_TABLE": "tickets_table", "AGENCIES_TABLE": "agencies_table",
                          "TOPIC_ARN": "ticket_topic_arn"}},
     "signup":   {"vpc": False, "timeout": 10, "memory": 128, "env": {"TOPIC_ARN": "ticket_topic_arn"}},
+    "admin":    {"vpc": False, "timeout": 15, "memory": 128,
+                 "env": {"AGENCIES_TABLE": "agencies_table", "TICKETS_TABLE": "tickets_table",
+                         "USER_POOL_ID": "user_pool_id"}},
 }
 
 
 def deploy(ctx: dict) -> dict:
-    common.require(ctx, "subnet_id", "lambda_sg_id", "agencies_table", "tickets_table", "ticket_topic_arn")
+    common.require(ctx, "subnet_id", "lambda_sg_id", "agencies_table", "tickets_table", "ticket_topic_arn",
+                   "user_pool_id")
     lam = ctx["session"].client("lambda")
     if not ctx["outputs"].get("cin_salt"):
         ctx["outputs"]["cin_salt"] = secrets.token_hex(32)

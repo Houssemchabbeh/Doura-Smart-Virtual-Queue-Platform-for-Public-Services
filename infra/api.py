@@ -4,7 +4,7 @@ Responsable : Houssem.
 Sorties : api_id, api_url.
 
 Routes (Livrable 3) : voir ROUTES ci-dessous ; « auth » = autorisateur Cognito (en-tête Authorization: <IdToken>).
-Les rôles (CITIZEN, AGENT, MANAGER) et l'agence sont vérifiés DANS chaque Lambda, pas seulement ici.
+Les rôles (CITIZEN, AGENT, MANAGER, ADMIN) et l'agence sont vérifiés DANS chaque Lambda, pas seulement ici.
 Idempotent : API, autorisateur, ressources et méthodes sont retrouvés avant d'être créés ;
 les intégrations et réponses de passerelle sont réécrites à l'identique ; un nouveau déploiement
 est publié à chaque exécution pour appliquer les changements.
@@ -27,6 +27,18 @@ ROUTES = [
     {"path": "/agencies/{agency_id}/services", "method": "POST", "function": "agencies", "auth": True},
     {"path": "/agencies/{agency_id}/services/{letter}", "method": "PUT", "function": "agencies", "auth": True},
     {"path": "/agencies/{agency_id}/services/{letter}", "method": "DELETE", "function": "agencies", "auth": True},
+    # Administration : agences (administrateur), guichets (responsable de l'agence ou administrateur)
+    {"path": "/agencies", "method": "POST", "function": "admin", "auth": True},
+    {"path": "/agencies/{agency_id}", "method": "PUT", "function": "admin", "auth": True},
+    {"path": "/agencies/{agency_id}", "method": "DELETE", "function": "admin", "auth": True},
+    {"path": "/agencies/{agency_id}/counters", "method": "POST", "function": "admin", "auth": True},
+    {"path": "/agencies/{agency_id}/counters/{counter_id}", "method": "PUT", "function": "admin", "auth": True},
+    {"path": "/agencies/{agency_id}/counters/{counter_id}", "method": "DELETE", "function": "admin", "auth": True},
+    # Comptes du personnel (administrateur)
+    {"path": "/admin/users", "method": "GET", "function": "admin", "auth": True},
+    {"path": "/admin/users", "method": "POST", "function": "admin", "auth": True},
+    {"path": "/admin/users/{username}", "method": "PATCH", "function": "admin", "auth": True},
+    {"path": "/admin/users/{username}", "method": "DELETE", "function": "admin", "auth": True},
     # Tickets (citoyen) et clôture (agent)
     {"path": "/tickets", "method": "POST", "function": "tickets", "auth": True},
     {"path": "/tickets/{ticket_id}", "method": "GET", "function": "tickets", "auth": True},

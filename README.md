@@ -13,10 +13,10 @@ Plateforme 100 % serverless sur AWS, déployée entièrement par du code Python 
 
 | Service AWS | Rôle |
 |---|---|
-| **S3** (site statique) | Interfaces web : citoyen, agent, responsable, écran public |
-| **Cognito** | Comptes et rôles (CITIZEN, AGENT, MANAGER), inscription des citoyens avec code e-mail |
-| **API Gateway** (REST) | 14 routes, autorisateur Cognito, CORS |
-| **Lambda** (Python 3.12) | `health`, `agencies`, `tickets`, `queue`, `display` (sous-réseau privé) · `signup` (déclencheur Cognito) |
+| **S3** (site statique) | Interfaces web : accueil, citoyen, agent, responsable, administration, écran public |
+| **Cognito** | Comptes et rôles (CITIZEN, AGENT, MANAGER, ADMIN), inscription des citoyens avec code e-mail |
+| **API Gateway** (REST) | 24 routes, autorisateur Cognito, CORS |
+| **Lambda** (Python 3.12) | `health`, `agencies`, `tickets`, `queue`, `display` (sous-réseau privé) · `signup` (déclencheur Cognito) · `admin` (agences, guichets, comptes du personnel) |
 | **DynamoDB** | Tables `agencies`, `tickets`, `control` ; compteurs atomiques et écritures conditionnelles |
 | **VPC** | Sous-réseau privé sans NAT ; endpoints DynamoDB, S3 (passerelle) et SNS (interface) |
 | **SNS** | E-mails au citoyen propriétaire du ticket (filtre par utilisateur) |
@@ -81,6 +81,7 @@ connexion, chacun est redirigé vers son espace.
 | **Citoyen** | Votre **vraie adresse e-mail** | *Créer un compte citoyen* (lien sur la page de connexion), voir ci-dessous |
 | **Agent de guichet** | `agent.tunis@doura.test` (agence AG-TUN-03) · `agent.ariana@doura.test` (AG-ARI-01) | Page de connexion, mot de passe `Doura#Demo2026` |
 | **Responsable d'agence** | `manager.tunis@doura.test` (agence AG-TUN-03) | Page de connexion, mot de passe `Doura#Demo2026` |
+| **Administrateur** | `admin@doura.test` | Page de connexion, mot de passe `Doura#Demo2026` |
 
 **Citoyen : compte réel avec notifications e-mail**
 
@@ -95,7 +96,7 @@ connexion, chacun est redirigé vers son espace.
 Astuces : une adresse = un compte (avec Gmail, `nom+test1@gmail.com` crée un second compte dans la même boîte) ;
 vérifier les courriers indésirables ; ne pas cliquer sur *Unsubscribe* dans les notifications.
 
-**Agent et responsable : comptes de démonstration**
+**Agent, responsable et administrateur : comptes de démonstration**
 
 - Créés automatiquement au déploiement (`infra/cognito.py`), avec des adresses fictives : ils ne reçoivent pas
   d'e-mail et l'inscription libre ne permet pas de créer ces rôles.
@@ -116,7 +117,9 @@ vérifier les courriers indésirables ; ne pas cliquer sur *Unsubscribe* dans le
 | 5 | Agent | Fenêtre privée → espace agent, guichet **C03** → *Appeler le suivant* | Le ticket s'affiche à l'écran public ; le citoyen voit « C'est votre tour » **et reçoit un e-mail** |
 | 6 | Agent | *Servi* (ou *Absent*) | Statut mis à jour chez le citoyen, e-mail de confirmation |
 | 7 | Citoyen | Prendre un ticket service **D** puis *Annuler le ticket* | Statut « Annulé », e-mail d'annulation |
-| 8 | Responsable | Espace responsable → ajouter, modifier puis supprimer un service | CRUD visible immédiatement ; suppression refusée si des citoyens attendent |
+| 8 | Responsable | Espace responsable → ajouter, modifier puis supprimer un service ; fermer puis rouvrir un guichet | CRUD visible immédiatement ; suppression refusée si des citoyens attendent ; un guichet fermé n'appelle plus |
+| 9 | Administrateur | Administration → *Nouvelle agence*, puis un service et un guichet | L'agence apparaît sur l'accueil et chez le citoyen |
+| 10 | Administrateur | Onglet *Personnel* → *Nouveau compte* (agent de la nouvelle agence) | Mot de passe provisoire affiché ; à la première connexion, l'agent choisit son propre mot de passe |
 
 Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` sans CIN), CloudWatch Logs
 (`/aws/lambda/doura-demo-*` : événements `ticket_created`, `ticket_called`, `notification_sent`).
@@ -126,27 +129,29 @@ Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` 
 ## Fonctionnalités réalisées
 
 - **Infrastructure as code** : déploiement complet et idempotent en une commande (Boto3).
-- **API REST sécurisée** : 14 routes, autorisation Cognito + contrôle du rôle et de l'agence dans chaque Lambda,
+- **API REST sécurisée** : 24 routes, autorisation Cognito + contrôle du rôle et de l'agence dans chaque Lambda,
   validation des entrées, format d'erreur unique.
 - **Tickets fiables** : numéros uniques (compteur atomique), un seul ticket actif par citoyen et service,
   appels simultanés sans doublon, position et attente estimée.
 - **Espace citoyen** : inscription avec vérification e-mail, prise de ticket, suivi en temps réel, annulation.
 - **Espace agent** : choix du guichet, appel du suivant, clôture (servi / absent), file d'attente de l'agence.
-- **Espace responsable** : création, modification et suppression des services de son agence.
+- **Espace responsable** : services de son agence (création, modification, suppression) et guichets
+  (ajout, services traités, ouverture et fermeture).
+- **Administration** : agences (création, modification, suppression), services et guichets de toutes les agences,
+  comptes du personnel (création avec mot de passe provisoire, changement de rôle ou d'agence, désactivation,
+  suppression). Changement du mot de passe provisoire à la première connexion.
 - **Écran public** de la salle d'attente : derniers appels et nombre en attente, actualisé toutes les 5 s.
 - **Notifications e-mail** personnelles (appel, service, absence, annulation), envoyées uniquement au propriétaire.
 - **Données personnelles** : CIN haché (HMAC-SHA256), jamais renvoyé ni journalisé ; Lambdas en sous-réseau privé.
-- **Qualité** : 77 tests automatiques (pytest + moto), flake8, intégration continue GitHub Actions.
+- **Qualité** : 85 tests automatiques (pytest + moto), flake8, intégration continue GitHub Actions.
 
 ## Fonctionnalités à réaliser
 
-- **Espace administrateur** : gestion des agences, des guichets et des comptes agents/responsables
-  (le rôle ADMIN existe mais n'a pas encore d'écran ni de route).
 - **Supervision CloudWatch** : tableau de bord (tickets par jour, temps d'attente, erreurs) et abonnement
   de l'équipe aux alarmes.
 - **Simulateur de charge** (`simulator/`) : génération de citoyens et d'agents fictifs pour animer la démo
   et mesurer les performances.
-- **Ouverture / fermeture des guichets** depuis l'espace agent ou responsable.
+- **Ouverture / fermeture des guichets** par l'agent lui-même (aujourd'hui : responsable ou administrateur).
 - **Estimation d'attente** basée sur l'historique réel des temps de service.
 - **Sécurité** : sel du CIN dans AWS Secrets Manager (actuellement variable d'environnement de la Lambda).
 
@@ -157,7 +162,7 @@ Vérifications côté AWS : DynamoDB (`doura-demo-tickets` : statut, `cin_hash` 
 ```
 backend/common/       modules partagés : réponses HTTP, validation, notifications
 backend/functions/    une Lambda par dossier (handler.py)
-frontend/             site statique : connexion, inscription, citoyen, agent, responsable, display
+frontend/             site statique : accueil, connexion, inscription, citoyen, agent, responsable, admin, display
 infra/                déploiement Boto3 (deploy.py + un module par service)
 scripts/              scénarios de démonstration sur l'API réelle
 tests/                tests unitaires et de déploiement (moto)

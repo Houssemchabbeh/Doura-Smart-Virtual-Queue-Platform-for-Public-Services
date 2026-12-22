@@ -1,7 +1,8 @@
 """Données de test FICTIVES : 3 agences, 4 services chacune, guichets, et une file de tickets du jour.
 
 Responsable : Mouhamed.
-Aucune donnée réelle : noms d'agences inventés, CIN remplacé par une empreinte d'une valeur fictive.
+Aucune donnée réelle : agences de démonstration (noms et adresses génériques), CIN remplacé par
+l'empreinte d'une valeur fictive.
 Idempotent : put_item écrase les mêmes clés ; relancer le seed remet la démo à zéro pour la journée.
 """
 import hashlib
@@ -10,12 +11,12 @@ from datetime import datetime, timedelta, timezone
 import common
 
 AGENCIES = [
-    {"agency_id": "AG-TUN-03", "name": "Municipalité Tunis-Centre (fictive)", "city": "Tunis",
-     "address": "Avenue fictive 1, Tunis"},
-    {"agency_id": "AG-ARI-01", "name": "Recette des finances Ariana (fictive)", "city": "Ariana",
-     "address": "Rue fictive 12, Ariana"},
-    {"agency_id": "AG-SFX-02", "name": "Bureau de poste Sfax-Ville (fictif)", "city": "Sfax",
-     "address": "Boulevard fictif 7, Sfax"},
+    {"agency_id": "AG-TUN-03", "name": "Municipalité de Tunis-Centre", "city": "Tunis",
+     "address": "Avenue de la République, Tunis"},
+    {"agency_id": "AG-ARI-01", "name": "Recette des finances de l'Ariana", "city": "Ariana",
+     "address": "Rue Ibn Khaldoun, Ariana"},
+    {"agency_id": "AG-SFX-02", "name": "Bureau de poste Sfax-Ville", "city": "Sfax",
+     "address": "Avenue Hédi Chaker, Sfax"},
 ]
 SERVICES = [
     {"letter": "A", "code": "LEGALISATION", "name": "Légalisation de signature",
